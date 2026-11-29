@@ -11,12 +11,12 @@ const int FLAG_USE_TOP_COLOR = 1 << 5;
 const int FLAG_EXTRA_Z = 1 << 6;
 const int FLAG_EXTRA_X = 1 << 7;
 
-// 26.3 CloudInfo is exactly 44 bytes. PackedSunDirection occupies the spare word at offset 28.
-// The alpha word at offset 12 contains alpha/twilight/moonlight/lightning in its mantissa.
+// 26.3 CloudInfo is exactly 44 bytes. PackedSunLighting occupies the spare word at offset 28:
+// sign bit = sun side, mantissa = warmth/twilight/moonlight/lightning. CloudColor.a is a plain alpha.
 layout(std140) uniform CloudInfo {
     vec4 CloudColor;
     vec3 CloudOffset;
-    float PackedSunDirection;
+    float PackedSunLighting;
     vec3 CellSize;
 };
 
@@ -61,21 +61,20 @@ void main() {
     gl_Position = ProjMat * ModelViewMat * vec4(pos, 1.0);
     vertexDistance = fog_spherical_distance(pos);
 
-    uint packedLighting = floatBitsToUint(CloudColor.a) & 0x007FFFFFu;
-    float cloudAlpha = float((packedLighting >> 16u) & 0x7Fu) / 127.0;
+    uint packedBits = floatBitsToUint(PackedSunLighting);
+    uint packedLighting = packedBits & 0x007FFFFFu;
+    float warmPhase = float((packedLighting >> 16u) & 0x3Fu) / 63.0;
     float twilight = float((packedLighting >> 10u) & 0x3Fu) / 63.0;
     float moonlight = float((packedLighting >> 5u) & 0x1Fu) / 31.0;
     float lightning = float(packedLighting & 0x1Fu) / 31.0;
-    vec4 color = (useTopColor ? faceColors[1] : faceColors[direction]) * vec4(CloudColor.rgb, cloudAlpha);
+    vec4 color = (useTopColor ? faceColors[1] : faceColors[direction]) * CloudColor;
 
     // Directional golden-hour lighting. Cloud mesh coordinates are world-axis aligned but
     // camera-relative, so +X is sunrise/east and -X is sunset/west from the viewer's position.
     // The tint is a continuous azimuth gradient: cool violet on the shadow side, rose in the
     // transition, and peach/amber toward the low sun. It is deliberately visible in both
     // Fancy (extruded faces) and Fast (flat faces) cloud modes.
-    float packedSunDirection = PackedSunDirection;
-    float sunSide = packedSunDirection < 0.0 ? -1.0 : 1.0;
-    float warmPhase = clamp((abs(packedSunDirection) - 1.0) * 2.0, 0.0, 1.0);
+    float sunSide = (packedBits & 0x80000000u) != 0u ? -1.0 : 1.0;
 
     float horizontalDistance = length(pos.xz);
     vec2 cloudAzimuth = pos.xz / max(horizontalDistance, 0.001);
@@ -95,7 +94,7 @@ void main() {
     warmRamp = mix(warmRamp, amber, amberBlend * 0.34);
 
     // After the sun drops below the horizon, the orange ramp cools into a pink/violet
-    // afterglow. The phase comes from the magnitude packed into PackedSunDirection.
+    // afterglow. The phase comes from the warmth channel packed into PackedSunLighting.
     vec3 afterglowRamp = mix(shadowViolet * 0.92, rosePink * 0.94,
                              smoothstep(-0.72, 0.28, sunAlignment));
     afterglowRamp = mix(afterglowRamp, dustyRose,

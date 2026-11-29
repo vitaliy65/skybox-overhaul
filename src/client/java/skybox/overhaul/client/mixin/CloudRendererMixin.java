@@ -95,7 +95,8 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
 
     /**
      * 26.3 CloudInfo is 44 bytes: vec4 CloudColor (0), vec3 CloudOffset (16), vec3 CellSize (32).
-     * Offset 28 is the only spare float. CloudColor.a (12) carries four packed lighting channels.
+     * Offset 28 is the only spare float: sun side + warmth + twilight + moonlight + lightning are packed there.
+     * Offset 12 (CloudColor.a) must stay a real 0..1 alpha: shader packs replace our shader and read it as such.
      * Never write at offset 44: it is outside the mapped UBO in this version.
      */
     @Inject(
@@ -113,10 +114,6 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
             float partialTicks,
             CallbackInfo ci
     ) {
-        float sunDirection = SkyboxState.valid
-                ? CloudLighting.packedSunDirection(SkyboxState.sunAngle)
-                : 1.0F;
-
         float twilight = SkyboxState.valid
                 ? CloudLighting.twilightStrength(SkyboxState.sunAngle, SkyboxState.rainLevel)
                 : 0.0F;
@@ -127,6 +124,12 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
 
         try (GpuBufferSlice.MappedView view = this.ubo.currentBuffer().map(false, true)) {
             ByteBuffer data = view.data();
+            // Plain alpha = this layer's own alpha (extra layers arrive with their local opacity already in
+            // `color`) times the global opacity. Works with and without shader packs. Written whenever
+            // offset 12 exists, independent of the lighting word fitting.
+            if (data.limit() >= 16) {
+                data.putFloat(12, CloudLighting.alphaWithOpacity(color, SkyboxConfig.cloudOpacity));
+            }
             if (data.limit() < 44) {
                 if (!skybox$warned) {
                     skybox$warned = true;
@@ -135,9 +138,9 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
                 }
                 return;
             }
-            int cloudColor = CloudLighting.applyOpacity(color, SkyboxConfig.cloudOpacity);
-            data.putFloat(12, CloudLighting.packAlphaAndLighting(cloudColor, twilight, moonlight, lightning));
-            data.putFloat(28, sunDirection);
+            data.putFloat(28, SkyboxState.valid
+                    ? CloudLighting.packSunAndLighting(SkyboxState.sunAngle, twilight, moonlight, lightning)
+                    : CloudLighting.packNeutral());
         }
     }
 

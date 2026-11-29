@@ -11,12 +11,12 @@ public final class CloudLighting {
         return GlowLayers.sunInWest(sunAngle) ? -1.0F : 1.0F;
     }
 
-    /** Packs sun side into the sign and the warm-vs-afterglow phase into the magnitude. */
-    public static float packedSunDirection(float sunAngle) {
+    /** Warm-vs-afterglow phase 0..1 (dawn stays rose-blue, not amber). */
+    public static float sunWarmth(float sunAngle) {
         float elevation = GlowLayers.sunElevationDeg(sunAngle);
         float warmth = smoothstep(-12.0F, 2.0F, elevation);
-        if (sunSideX(sunAngle) > 0.0F) warmth *= 0.28F; // dawn stays rose-blue, not amber
-        return sunSideX(sunAngle) * (1.0F + warmth * 0.5F);
+        if (sunSideX(sunAngle) > 0.0F) warmth *= 0.28F;
+        return warmth;
     }
 
     /** Evening glow is stronger and warmer; morning retains only a restrained pink-blue afterglow. */
@@ -46,23 +46,40 @@ public final class CloudLighting {
 
     /**
      * CloudInfo is 44 bytes in 26.3: CloudColor (0..15), CloudOffset (16..27), CellSize (32..43).
-     * Offset 28 is the only spare float. The CloudColor alpha word at offset 12 stores four quantized
-     * channels inside a finite float's mantissa: alpha(7), twilight(6), moon(5), lightning(5) bits.
-     * The exponent remains 127, so the packed word is always a normal finite float in [1, 2).
+     * Offset 28 is the only spare float, so ALL custom lighting goes there and CloudColor.a stays a plain
+     * 0..1 alpha. (Packing lighting into CloudColor.a made shader packs, which replace our shader and read
+     * that word as ordinary alpha, see a value in [1, 2) = 100% opaque clouds and no working opacity.)
+     *
+     * Bit layout of the word (always a normal finite float, exponent fixed at 127):
+     *   bit 31      sun side: 1 = west (-X, sunset), 0 = east (+X, sunrise)
+     *   bits 16..21 warmth     (6 bit)
+     *   bits 10..15 twilight   (6 bit)
+     *   bits  5..9  moonlight  (5 bit)
+     *   bits  0..4  lightning  (5 bit)
      */
-    public static int packAlphaAndLightingBits(int argb, float twilight, float moonlight, float lightning) {
-        int alpha = Math.round(((argb >>> 24) & 0xFF) * (127.0F / 255.0F));
+    public static int packSunAndLightingBits(float sunAngle, float twilight, float moonlight, float lightning) {
+        int west = sunSideX(sunAngle) < 0.0F ? 1 : 0;
+        int warmth = Math.round(clamp01(sunWarmth(sunAngle)) * 63.0F);
         int t = Math.round(clamp01(twilight) * 63.0F);
         int moon = Math.round(clamp01(moonlight) * 31.0F);
         int flash = Math.round(clamp01(lightning) * 31.0F);
-        int mantissa = (alpha << 16) | (t << 10) | (moon << 5) | flash;
-        return 0x3F800000 | mantissa;
+        int mantissa = (warmth << 16) | (t << 10) | (moon << 5) | flash;
+        return (west << 31) | 0x3F800000 | mantissa;
     }
 
-    public static float packAlphaAndLighting(int argb, float twilight, float moonlight, float lightning) {
-        return Float.intBitsToFloat(packAlphaAndLightingBits(argb, twilight, moonlight, lightning));
+    public static float packSunAndLighting(float sunAngle, float twilight, float moonlight, float lightning) {
+        return Float.intBitsToFloat(packSunAndLightingBits(sunAngle, twilight, moonlight, lightning));
     }
 
+    /** Neutral word (sun east, warmth 0, no twilight/moon/lightning): used while SkyboxState is not valid yet. */
+    public static float packNeutral() {
+        return Float.intBitsToFloat(0x3F800000);
+    }
+
+    /** Final cloud alpha 0..1: the colour's own alpha scaled by an opacity factor, kept as a float (no 8-bit rounding). */
+    public static float alphaWithOpacity(int argb, float opacity) {
+        return ((argb >>> 24) & 0xFF) / 255.0F * clamp01(opacity);
+    }
 
     public static float stormCap(float rain, float thunder) {
         return (1.0F - 0.38F * clamp01(rain)) * (1.0F - 0.76F * clamp01(thunder));
@@ -121,19 +138,24 @@ public final class CloudLighting {
         float lateSunset = sunset + (float) Math.toRadians(15.0);
         check(twilightStrength(lateSunset, 0.0F) > 0.25F, "violet afterglow remains visible below horizon");
         check(twilightStrength(sunset, 1.0F) < twilightStrength(sunset, 0.0F), "rain softens sunset light");
-        check(Math.abs(packedSunDirection(sunrise)) < Math.abs(packedSunDirection(sunset)), "dawn is less warm");
+        check(sunWarmth(sunrise) < sunWarmth(sunset), "dawn is less warm");
         check(moonlightStrength((float) Math.PI, 0.0F) > 0.19F, "moonlight at midnight");
         check(moonlightStrength(0.0F, 0.0F) == 0.0F, "no moonlight at noon");
         check(moonlightStrength((float) Math.PI, 1.0F) < moonlightStrength((float) Math.PI, 0.0F), "rain dims moonlight");
         check(lightningStrength(0) == 0.0F && lightningStrength(2) == 1.0F, "short lightning pulse");
-        int bits = packAlphaAndLightingBits(0x80ABCDEF, 0.25F, 0.5F, 1.0F);
-        check(Float.floatToRawIntBits(packAlphaAndLighting(0x80ABCDEF, 0.25F, 0.5F, 1.0F)) == bits,
+        float lateSunAngle = sunset;
+        int bits = packSunAndLightingBits(lateSunAngle, 0.25F, 0.5F, 1.0F);
+        check(Float.floatToRawIntBits(packSunAndLighting(lateSunAngle, 0.25F, 0.5F, 1.0F)) == bits,
                 "packed channels survive float storage");
-        check((bits & 0x7F800000) == 0x3F800000, "packed alpha word remains finite");
-        check(((bits >>> 16) & 0x7F) == Math.round(128.0F * 127.0F / 255.0F), "packed alpha channel");
+        check((bits & 0x7F800000) == 0x3F800000, "packed word stays a normal finite float");
+        check((bits >>> 31) == 1, "sunset = west bit set");
+        check((packSunAndLightingBits(sunrise, 0.0F, 0.0F, 0.0F) >>> 31) == 0, "sunrise = east bit clear");
+        check(((bits >>> 16) & 0x3F) == Math.round(sunWarmth(lateSunAngle) * 63.0F), "packed warmth channel");
         check(((bits >>> 10) & 0x3F) == Math.round(0.25F * 63.0F), "packed twilight channel");
         check(((bits >>> 5) & 0x1F) == Math.round(0.5F * 31.0F), "packed moon channel");
         check((bits & 0x1F) == 31, "packed lightning channel");
+        check(alphaWithOpacity(0xFF000000, 1.0F) == 1.0F && alphaWithOpacity(0xFF000000, 0.0F) == 0.0F, "alpha range");
+        check(Math.abs(alphaWithOpacity(0x80000000, 0.5F) - 0.25F * (128.0F / 127.5F)) < 1e-4F, "alpha scales linearly");
         check(applyOpacity(0x80ABCDEF, 0.5F) == 0x40ABCDEF, "opacity preserves RGB");
         System.out.println("CloudLighting OK");
     }
