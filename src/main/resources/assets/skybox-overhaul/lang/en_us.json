@@ -24,6 +24,8 @@
   "skybox-overhaul.config.cloud.appearance": "Cloud opacity and speed",
   "skybox-overhaul.config.cloud.opacity": "Opacity: %s",
   "skybox-overhaul.config.cloud.speed": "Speed: %s",
+  "skybox-overhaul.config.cloud.thickness": "Thickness: %s",
+  "skybox-overhaul.config.cloud.fade-out": "Fade-out clouds",
   "skybox-overhaul.config.cloud.vanilla": "Vanilla layer offset: %s",
   "skybox-overhaul.config.section.fog": "Fog",
   "skybox-overhaul.config.fog": "Soft fog edge: %s",

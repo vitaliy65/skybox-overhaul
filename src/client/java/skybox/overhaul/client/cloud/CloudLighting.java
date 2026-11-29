@@ -46,34 +46,55 @@ public final class CloudLighting {
 
     /**
      * CloudInfo is 44 bytes in 26.3: CloudColor (0..15), CloudOffset (16..27), CellSize (32..43).
-     * Offset 28 is the only spare float, so ALL custom lighting goes there and CloudColor.a stays a plain
+     * Offset 28 is the only spare float, so ALL custom cloud parameters go there and CloudColor.a stays a plain
      * 0..1 alpha. (Packing lighting into CloudColor.a made shader packs, which replace our shader and read
      * that word as ordinary alpha, see a value in [1, 2) = 100% opaque clouds and no working opacity.)
      *
-     * Bit layout of the word (always a normal finite float, exponent fixed at 127):
-     *   bit 31      sun side: 1 = west (-X, sunset), 0 = east (+X, sunrise)
-     *   bits 16..21 warmth     (6 bit)
-     *   bits 10..15 twilight   (6 bit)
-     *   bits  5..9  moonlight  (5 bit)
-     *   bits  0..4  lightning  (5 bit)
+     * Layout of the word. It is built from independent sections OR-ed together by word(); the shader
+     * (clouds.vsh, "decode") mirrors this table:
+     *
+     *   LIGHTING (packLightingBits)
+     *     bit 31       sun side: 1 = west (-X, sunset), 0 = east (+X, sunrise)
+     *     bits 16..21  warmth     (6 bit)
+     *     bits 10..15  twilight   (6 bit)
+     *     bits  5..9   moonlight  (5 bit)
+     *     bits  0..4   lightning  (5 bit)
+     *   SHAPE / STYLE (packShapeBits)
+     *     bit  22      fade-out style flag
+     *     bits 23..28  thickness code = thickness * THICKNESS_STEPS (0 = unset -> 1.0x); lives in the float's
+     *                  exponent field, which is safe because bit 29 is always set and bit 30 always clear:
+     *                  exponent = 64..127 = never 0 (denormal) or 255 (inf/NaN), so the word is a normal finite float
+     *     bit  29      guard, always 1
+     *
+     * The word is full. A new parameter either shrinks a channel above or needs another UBO word.
      */
-    public static int packSunAndLightingBits(float sunAngle, float twilight, float moonlight, float lightning) {
+    public static final int FADE_OUT_BIT = 0x00400000;
+    private static final int EXPONENT_GUARD_BIT = 0x20000000;
+    private static final int THICKNESS_SHIFT = 23;
+    /** Thickness code steps per 1.0x: code 21 = 1.0x, 63 = 3.0x. */
+    public static final float THICKNESS_STEPS = 21.0F;
+    public static final float THICKNESS_MIN = 0.25F;
+    public static final float THICKNESS_MAX = 3.0F;
+
+    public static int packLightingBits(float sunAngle, float twilight, float moonlight, float lightning) {
         int west = sunSideX(sunAngle) < 0.0F ? 1 : 0;
         int warmth = Math.round(clamp01(sunWarmth(sunAngle)) * 63.0F);
         int t = Math.round(clamp01(twilight) * 63.0F);
         int moon = Math.round(clamp01(moonlight) * 31.0F);
         int flash = Math.round(clamp01(lightning) * 31.0F);
-        int mantissa = (warmth << 16) | (t << 10) | (moon << 5) | flash;
-        return (west << 31) | 0x3F800000 | mantissa;
+        return (west << 31) | (warmth << 16) | (t << 10) | (moon << 5) | flash;
     }
 
-    public static float packSunAndLighting(float sunAngle, float twilight, float moonlight, float lightning) {
-        return Float.intBitsToFloat(packSunAndLightingBits(sunAngle, twilight, moonlight, lightning));
+    /** Cloud shape/style parameters, identical for every layer. Thickness is clamped to THICKNESS_MIN..MAX. */
+    public static int packShapeBits(float thickness, boolean fadeOut) {
+        float clamped = Math.max(THICKNESS_MIN, Math.min(THICKNESS_MAX, thickness));
+        int code = Math.round(clamped * THICKNESS_STEPS);
+        return EXPONENT_GUARD_BIT | (code << THICKNESS_SHIFT) | (fadeOut ? FADE_OUT_BIT : 0);
     }
 
-    /** Neutral word (sun east, warmth 0, no twilight/moon/lightning): used while SkyboxState is not valid yet. */
-    public static float packNeutral() {
-        return Float.intBitsToFloat(0x3F800000);
+    /** Joins the sections into the float written at CloudInfo offset 28. Use lightingBits = 0 while the sky state is not valid. */
+    public static float word(int lightingBits, int shapeBits) {
+        return Float.intBitsToFloat(lightingBits | shapeBits);
     }
 
     /** Final cloud alpha 0..1: the colour's own alpha scaled by an opacity factor, kept as a float (no 8-bit rounding). */
@@ -144,16 +165,32 @@ public final class CloudLighting {
         check(moonlightStrength((float) Math.PI, 1.0F) < moonlightStrength((float) Math.PI, 0.0F), "rain dims moonlight");
         check(lightningStrength(0) == 0.0F && lightningStrength(2) == 1.0F, "short lightning pulse");
         float lateSunAngle = sunset;
-        int bits = packSunAndLightingBits(lateSunAngle, 0.25F, 0.5F, 1.0F);
-        check(Float.floatToRawIntBits(packSunAndLighting(lateSunAngle, 0.25F, 0.5F, 1.0F)) == bits,
-                "packed channels survive float storage");
-        check((bits & 0x7F800000) == 0x3F800000, "packed word stays a normal finite float");
-        check((bits >>> 31) == 1, "sunset = west bit set");
-        check((packSunAndLightingBits(sunrise, 0.0F, 0.0F, 0.0F) >>> 31) == 0, "sunrise = east bit clear");
-        check(((bits >>> 16) & 0x3F) == Math.round(sunWarmth(lateSunAngle) * 63.0F), "packed warmth channel");
-        check(((bits >>> 10) & 0x3F) == Math.round(0.25F * 63.0F), "packed twilight channel");
-        check(((bits >>> 5) & 0x1F) == Math.round(0.5F * 31.0F), "packed moon channel");
-        check((bits & 0x1F) == 31, "packed lightning channel");
+        int light = packLightingBits(lateSunAngle, 0.25F, 0.5F, 1.0F);
+        check((light >>> 31) == 1, "sunset = west bit set");
+        check((packLightingBits(sunrise, 0.0F, 0.0F, 0.0F) >>> 31) == 0, "sunrise = east bit clear");
+        check(((light >>> 16) & 0x3F) == Math.round(sunWarmth(lateSunAngle) * 63.0F), "packed warmth channel");
+        check(((light >>> 10) & 0x3F) == Math.round(0.25F * 63.0F), "packed twilight channel");
+        check(((light >>> 5) & 0x1F) == Math.round(0.5F * 31.0F), "packed moon channel");
+        check((light & 0x1F) == 31, "packed lightning channel");
+        int allLight = packLightingBits(sunset, 1.0F, 1.0F, 1.0F);
+        check((allLight & 0x7FC00000) == 0, "lighting never touches shape bits");
+
+        for (float thickness : new float[] {0.0F, THICKNESS_MIN, 0.5F, 1.0F, 2.0F, THICKNESS_MAX, 99.0F}) {
+            for (boolean fade : new boolean[] {false, true}) {
+                for (int lightBits : new int[] {0, allLight, light}) {
+                    int bits = Float.floatToRawIntBits(word(lightBits, packShapeBits(thickness, fade)));
+                    int exponent = (bits >>> 23) & 0xFF;
+                    check(exponent >= 64 && exponent <= 127, "word is always a normal finite float");
+                    float decoded = ((bits >>> 23) & 0x3F) / THICKNESS_STEPS;
+                    float expected = Math.max(THICKNESS_MIN, Math.min(THICKNESS_MAX, thickness));
+                    check(Math.abs(decoded - expected) <= 0.5F / THICKNESS_STEPS + 1e-5F, "thickness round trip " + thickness);
+                    check(((bits & FADE_OUT_BIT) != 0) == fade, "fade-out flag round trip");
+                    check((bits & 0x003FFFFF) == (lightBits & 0x003FFFFF) && (bits >>> 31) == (lightBits >>> 31),
+                            "shape bits leave lighting intact");
+                }
+            }
+        }
+        check(((Float.floatToRawIntBits(word(0, packShapeBits(1.0F, false))) >>> 23) & 0x3F) == 21, "1.0x = code 21");
         check(alphaWithOpacity(0xFF000000, 1.0F) == 1.0F && alphaWithOpacity(0xFF000000, 0.0F) == 0.0F, "alpha range");
         check(Math.abs(alphaWithOpacity(0x80000000, 0.5F) - 0.25F * (128.0F / 127.5F)) < 1e-4F, "alpha scales linearly");
         check(applyOpacity(0x80ABCDEF, 0.5F) == 0x40ABCDEF, "opacity preserves RGB");

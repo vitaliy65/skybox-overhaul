@@ -95,7 +95,7 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
 
     /**
      * 26.3 CloudInfo is 44 bytes: vec4 CloudColor (0), vec3 CloudOffset (16), vec3 CellSize (32).
-     * Offset 28 is the only spare float: sun side + warmth + twilight + moonlight + lightning are packed there.
+     * Offset 28 is the only spare float: lighting channels + cloud shape/style (see CloudLighting) are packed there.
      * Offset 12 (CloudColor.a) must stay a real 0..1 alpha: shader packs replace our shader and read it as such.
      * Never write at offset 44: it is outside the mapped UBO in this version.
      */
@@ -138,9 +138,11 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
                 }
                 return;
             }
-            data.putFloat(28, SkyboxState.valid
-                    ? CloudLighting.packSunAndLighting(SkyboxState.sunAngle, twilight, moonlight, lightning)
-                    : CloudLighting.packNeutral());
+            int lighting = SkyboxState.valid
+                    ? CloudLighting.packLightingBits(SkyboxState.sunAngle, twilight, moonlight, lightning)
+                    : 0;
+            int shape = CloudLighting.packShapeBits(SkyboxConfig.cloudThickness, SkyboxConfig.fadeOutClouds);
+            data.putFloat(28, CloudLighting.word(lighting, shape));
         }
     }
 

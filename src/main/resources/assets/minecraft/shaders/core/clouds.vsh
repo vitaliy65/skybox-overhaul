@@ -12,7 +12,8 @@ const int FLAG_EXTRA_Z = 1 << 6;
 const int FLAG_EXTRA_X = 1 << 7;
 
 // 26.3 CloudInfo is exactly 44 bytes. PackedSunLighting occupies the spare word at offset 28:
-// sign bit = sun side, mantissa = warmth/twilight/moonlight/lightning. CloudColor.a is a plain alpha.
+// Layout is documented in CloudLighting.java: sign + mantissa = lighting, bit 22 = fade-out style,
+// exponent bits 23..28 = thickness code. CloudColor.a is a plain alpha.
 layout(std140) uniform CloudInfo {
     vec4 CloudColor;
     vec3 CloudOffset;
@@ -57,17 +58,28 @@ void main() {
     cellZ = (cellZ << 1) | ((dirAndFlags & FLAG_EXTRA_Z) >> 6);
 
     vec3 faceVertex = vertices[(direction * 4) + (isInsideFace ? 3 - quadVertex : quadVertex)];
-    vec3 pos = (faceVertex * CellSize.xyz) + (vec3(cellX, 0, cellZ) * CellSize.xyz) + CloudOffset.xyz;
+    // decode (mirrors CloudLighting.java): thickness stretches only the cloud block's height; code 0 = unset = 1.0x
+    uint packedBits = floatBitsToUint(PackedSunLighting);
+    uint thicknessCode = (packedBits >> 23u) & 0x3Fu;
+    float thickness = thicknessCode == 0u ? 1.0 : float(thicknessCode) / 21.0;
+    bool fadeOut = (packedBits & 0x00400000u) != 0u;
+
+    vec3 pos = (faceVertex * CellSize.xyz * vec3(1.0, thickness, 1.0)) + (vec3(cellX, 0, cellZ) * CellSize.xyz) + CloudOffset.xyz;
     gl_Position = ProjMat * ModelViewMat * vec4(pos, 1.0);
     vertexDistance = fog_spherical_distance(pos);
 
-    uint packedBits = floatBitsToUint(PackedSunLighting);
-    uint packedLighting = packedBits & 0x007FFFFFu;
+    uint packedLighting = packedBits & 0x003FFFFFu;
     float warmPhase = float((packedLighting >> 16u) & 0x3Fu) / 63.0;
     float twilight = float((packedLighting >> 10u) & 0x3Fu) / 63.0;
     float moonlight = float((packedLighting >> 5u) & 0x1Fu) / 31.0;
     float lightning = float(packedLighting & 0x1Fu) / 31.0;
     vec4 color = (useTopColor ? faceColors[1] : faceColors[direction]) * CloudColor;
+
+    // Cloud styles. faceVertex.y is 0..1 inside the cloud block, so styles follow any thickness automatically.
+    // To add a style: pass a flag in the shape bits (CloudLighting.packShapeBits) and add a branch here.
+    // Fade-out: alpha ramps from FADE_MIN at the underside to 1.0 at the top. 0 = invisible underside, 1 = no fade.
+    const float FADE_MIN = 0.25;
+    if (fadeOut) color.a *= mix(FADE_MIN, 1.0, faceVertex.y);
 
     // Directional golden-hour lighting. Cloud mesh coordinates are world-axis aligned but
     // camera-relative, so +X is sunrise/east and -X is sunset/west from the viewer's position.

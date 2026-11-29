@@ -61,6 +61,10 @@ public final class SkyboxConfig {
 
 	/** Global alpha multiplier for vanilla and additional clouds, 0..1. */
 	public static float cloudOpacity = 1.0F;
+	/** Vertical stretch of the cloud blocks themselves (not the layer height), 0.25..3; 1 = vanilla. */
+	public static float cloudThickness = 1.0F;
+	/** Cloud style: false = classic, true = fade-out (soft translucent bottoms/edges). */
+	public static boolean fadeOutClouds = false;
 	/** Cloud movement multiplier; 0 pauses the movement, 1 is vanilla speed. */
 	public static float cloudSpeed = 1.0F;
 	/** Shared vertical adjustment for all CloudLayers-managed layers, in blocks (-256..256). */
@@ -103,6 +107,8 @@ public final class SkyboxConfig {
 		distantStormBrightness = 0.6F;
 		stormClouds = 0.8F;
 		cloudOpacity = 1.0F;
+		cloudThickness = 1.0F;
+		fadeOutClouds = false;
 		cloudSpeed = 1.0F;
 		globalCloudHeightOffset = 0.0F;
 		vanillaCloudLayerOffset = 0.0F;
@@ -142,6 +148,8 @@ public final class SkyboxConfig {
 		starCount = Math.round(rangedNum(p, "starCount", starCount, 1500.0F, 8000.0F));
 		cloudOpacity = rangedNum(p, "cloudOpacity", cloudOpacity, 0.0F, 1.0F);
 		cloudSpeed = rangedNum(p, "cloudSpeed", cloudSpeed, 0.0F, 3.0F);
+		cloudThickness = rangedNum(p, "cloudThickness", cloudThickness, 0.25F, 3.0F);
+		fadeOutClouds = bool(p, "fadeOutClouds", fadeOutClouds);
 		fogTransition = rangedNum(p, "fogTransition", fogTransition, 0.0F, 1.0F);
 		morningFog = rangedNum(p, "morningFog", morningFog, 0.0F, 1.0F);
 		morningFogAfterRain = bool(p, "morningFogAfterRain", morningFogAfterRain);
@@ -181,6 +189,8 @@ public final class SkyboxConfig {
 		p.setProperty("stormClouds", String.valueOf(stormClouds));
 		p.setProperty("cloudOpacity", String.valueOf(cloudOpacity));
 		p.setProperty("cloudSpeed", String.valueOf(cloudSpeed));
+		p.setProperty("cloudThickness", String.valueOf(cloudThickness));
+		p.setProperty("fadeOutClouds", String.valueOf(fadeOutClouds));
 		p.setProperty("globalCloudHeightOffset", String.valueOf(globalCloudHeightOffset));
 		p.setProperty("vanillaCloudLayerOffset", String.valueOf(vanillaCloudLayerOffset));
 		p.setProperty("middleCloudLayerEnabled", String.valueOf(middleCloudLayerEnabled));
@@ -233,6 +243,8 @@ public final class SkyboxConfig {
 		auroraFlares = false;
 		auroraFrequency = 0.75F;
 		cloudOpacity = 0.72F;
+		cloudThickness = 2.5F;
+		fadeOutClouds = true;
 		cloudSpeed = 1.75F;
 		fogTransition = 0.3F;
 		morningFog = 0.35F;
@@ -251,14 +263,14 @@ public final class SkyboxConfig {
 			&& auroraGridCellSize == 20.5F && auroraHeight == 120.0F
 			&& !auroraEnabled && !auroraColdOnly && auroraBrightness == 0.4F && auroraSpeed == 1.5F
 			&& !auroraFlares && auroraFrequency == 0.75F
-			&& cloudOpacity == 0.72F && cloudSpeed == 1.75F && fogTransition == 0.3F
+			&& cloudOpacity == 0.72F && cloudThickness == 2.5F && fadeOutClouds && cloudSpeed == 1.75F && fogTransition == 0.3F
 			&& morningFog == 0.35F && !morningFogAfterRain && !meteorShowerEnabled && meteorShowerEveryDays == 12
 			&& meteorShowerIntensity == 0.8F && !distantStormEnabled && distantStormFrequency == 0.25F
 			&& distantStormBrightness == 0.9F && stormClouds == 0.35F, "round trip");
 
 		Files.writeString(f, "paletteStrength=9\nsunsetIntensity=abc\ncometPercent=-5\nauroraGridCellSize=0.2\nauroraHeight=999\n"
 			+ "auroraEnabled=maybe\nauroraBrightness=9\nauroraSpeed=0.01\nauroraFlares=\nauroraFrequency=7\n"
-			+ "cloudOpacity=-2\ncloudSpeed=9\nfogTransition=5\n"
+			+ "cloudOpacity=-2\ncloudThickness=99\ncloudSpeed=9\nfogTransition=5\n"
 			+ "morningFog=7\nmorningFogAfterRain=perhaps\nmeteorShowerEnabled=\nmeteorShowerEveryDays=1\nmeteorShowerIntensity=-1\n"
 			+ "distantStormEnabled=x\ndistantStormFrequency=abc\ndistantStormBrightness=9\nstormClouds=4\n");
 		load(f);
@@ -266,7 +278,7 @@ public final class SkyboxConfig {
 			&& auroraGridCellSize == 8.0F && auroraHeight == 180.0F
 			&& auroraEnabled && auroraColdOnly && auroraBrightness == 1.0F && auroraSpeed == 0.25F
 			&& auroraFlares && auroraFrequency == 1.0F
-			&& cloudOpacity == 0.0F && cloudSpeed == 3.0F && fogTransition == 1.0F
+			&& cloudOpacity == 0.0F && cloudThickness == 3.0F && cloudSpeed == 3.0F && fogTransition == 1.0F
 			&& morningFog == 1.0F && morningFogAfterRain && meteorShowerEnabled && meteorShowerEveryDays == 2
 			&& meteorShowerIntensity == 0.0F && distantStormEnabled && distantStormFrequency == 0.5F
 			&& distantStormBrightness == 1.0F && stormClouds == 1.0F, "clamp + defaults");
@@ -276,7 +288,7 @@ public final class SkyboxConfig {
 		check(paletteStrength == 0.8F && cometPercent == 30 && auroraGridCellSize == 16.0F
 			&& auroraHeight == 90.0F && auroraEnabled && auroraColdOnly && auroraBrightness == 1.0F
 			&& auroraSpeed == 1.0F && auroraFlares && auroraFrequency == 0.4F
-			&& cloudOpacity == 1.0F && cloudSpeed == 1.0F && fogTransition == 0.5F
+			&& cloudOpacity == 1.0F && cloudThickness == 1.0F && !fadeOutClouds && cloudSpeed == 1.0F && fogTransition == 0.5F
 			&& morningFog == 0.6F && morningFogAfterRain && meteorShowerEnabled && meteorShowerEveryDays == 8
 			&& meteorShowerIntensity == 0.5F && distantStormEnabled && distantStormFrequency == 0.5F
 			&& distantStormBrightness == 0.6F && stormClouds == 0.8F, "missing file = defaults");

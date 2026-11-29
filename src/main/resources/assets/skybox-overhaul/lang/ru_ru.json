@@ -24,6 +24,8 @@
   "skybox-overhaul.config.cloud.appearance": "Прозрачность и скорость облаков",
   "skybox-overhaul.config.cloud.opacity": "Прозрачность: %s",
   "skybox-overhaul.config.cloud.speed": "Скорость: %s",
+  "skybox-overhaul.config.cloud.thickness": "Толщина: %s",
+  "skybox-overhaul.config.cloud.fade-out": "Облака fade-out",
   "skybox-overhaul.config.cloud.vanilla": "Смещение ванильного слоя: %s",
   "skybox-overhaul.config.section.fog": "Туман",
   "skybox-overhaul.config.fog": "Мягкий край тумана: %s",

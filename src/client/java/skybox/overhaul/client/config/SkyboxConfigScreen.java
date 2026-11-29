@@ -54,7 +54,9 @@ public final class SkyboxConfigScreen extends Screen {
 		int upperY = middleY + CLOUD_ROW_GAP;
 		int cloudAppearanceY = upperY + CLOUD_ROW_GAP;
 		int cloudAppearanceControlsY = cloudAppearanceY + 12;
-		int skyBottom = cloudAppearanceControlsY + CONTROL_HEIGHT + 2;
+		int cloudThicknessY = cloudAppearanceControlsY + ROW;
+		int cloudStyleY = cloudThicknessY + ROW;
+		int skyBottom = cloudStyleY + CONTROL_HEIGHT + 2;
 		int fogHeadingY = TOP + AURORA_ROWS * ROW + 3;
 		int fogY = fogHeadingY + 13;
 		int auroraBottom = fogY + CONTROL_HEIGHT + 2;
@@ -63,7 +65,7 @@ public final class SkyboxConfigScreen extends Screen {
 
 		// Background is a non-interactive widget so it is rendered behind all controls.
 		addRenderableWidget(new PanelBackground(this.width, footerY + 22, left, right, columnWidth,
-			cloudHeadingY, globalY, cloudAppearanceControlsY, fogHeadingY, fogY, footerY));
+			cloudHeadingY, globalY, cloudStyleY, fogHeadingY, fogY, footerY)); // cloudStyleY = last row of the cloud panel
 
 		addRenderableWidget(new StringWidget(8, 2, this.width - 16, 12, this.title, this.font));
 		addRenderableWidget(new StringWidget(left, 16, columnWidth, 10,
@@ -131,6 +133,12 @@ public final class SkyboxConfigScreen extends Screen {
 			cloudAppearanceControlsY, appearanceSliderWidth, CONTROL_HEIGHT,
 			"skybox-overhaul.config.cloud.speed", SkyboxConfig.cloudSpeed,
 			0.0, 3.0, "x", 1, false, v -> SkyboxConfig.cloudSpeed = (float) v, false));
+
+		addRenderableWidget(new StyledSlider(left + 3, cloudThicknessY, columnWidth - 6, CONTROL_HEIGHT,
+			"skybox-overhaul.config.cloud.thickness", SkyboxConfig.cloudThickness,
+			0.25, 3.0, "x", 2, false, v -> SkyboxConfig.cloudThickness = (float) v, false));
+		addRenderableWidget(toggle(left + 3, cloudStyleY, columnWidth - 6, "skybox-overhaul.config.cloud.fade-out",
+			() -> SkyboxConfig.fadeOutClouds, v -> SkyboxConfig.fadeOutClouds = v, () -> {}));
 
 		// Aurora column: subordinate controls are visually disabled while the master switch is off.
 		boolean auroraOn = SkyboxConfig.auroraEnabled;
