@@ -60,11 +60,11 @@ public final class SkyboxConfig {
 	public static float distantStormBrightness = 0.6F;
 
 	/** Global alpha multiplier for vanilla and additional clouds, 0..1. */
-	public static float cloudOpacity = 1.0F;
+	public static float cloudOpacity = 0.25F;
 	/** Vertical stretch of the cloud blocks themselves (not the layer height), 0.25..3; 1 = vanilla. */
-	public static float cloudThickness = 1.0F;
+	public static float cloudThickness = 3.0F;
 	/** Cloud style: false = classic, true = fade-out (solid base, tops fade to translucent). */
-	public static boolean fadeOutClouds = false;
+	public static boolean fadeOutClouds = true;
 	/** Cloud movement multiplier; 0 pauses the movement, 1 is vanilla speed. */
 	public static float cloudSpeed = 1.0F;
 	/** Shared vertical adjustment for all CloudLayers-managed layers, in blocks (-256..256). */
@@ -106,9 +106,9 @@ public final class SkyboxConfig {
 		distantStormFrequency = 0.5F;
 		distantStormBrightness = 0.6F;
 		stormClouds = 0.8F;
-		cloudOpacity = 1.0F;
-		cloudThickness = 1.0F;
-		fadeOutClouds = false;
+		cloudOpacity = 0.25F;
+		cloudThickness = 3.0F;
+		fadeOutClouds = true;
 		cloudSpeed = 1.0F;
 		globalCloudHeightOffset = 0.0F;
 		vanillaCloudLayerOffset = 0.0F;
@@ -288,7 +288,7 @@ public final class SkyboxConfig {
 		check(paletteStrength == 0.8F && cometPercent == 30 && auroraGridCellSize == 16.0F
 			&& auroraHeight == 90.0F && auroraEnabled && auroraColdOnly && auroraBrightness == 1.0F
 			&& auroraSpeed == 1.0F && auroraFlares && auroraFrequency == 0.4F
-			&& cloudOpacity == 1.0F && cloudThickness == 1.0F && !fadeOutClouds && cloudSpeed == 1.0F && fogTransition == 0.5F
+			&& cloudOpacity == 0.25F && cloudThickness == 3.0F && fadeOutClouds && cloudSpeed == 1.0F && fogTransition == 0.5F
 			&& morningFog == 0.6F && morningFogAfterRain && meteorShowerEnabled && meteorShowerEveryDays == 8
 			&& meteorShowerIntensity == 0.5F && distantStormEnabled && distantStormFrequency == 0.5F
 			&& distantStormBrightness == 0.6F && stormClouds == 0.8F, "missing file = defaults");

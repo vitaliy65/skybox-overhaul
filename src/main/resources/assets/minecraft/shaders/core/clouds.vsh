@@ -91,6 +91,19 @@ void main() {
     // The two minimums blend by camera height relative to the cloud block (CloudOffset is camera-relative), so no pop.
     const float FADE_MIN_BELOW = 0.0;
     const float FADE_MIN_ABOVE = 0.55;
+
+    // Dense base. From below you look at the base of the cloud, but vanilla alpha (~0.8, times layer opacity, times the distance
+    // fade in clouds.fsh) lets the layers behind it show through. The base gets a denser alpha curve instead of a flat 1.0:
+    // 1 - (1 - a)^UNDERSIDE_DENSITY keeps 0 at 0 and is monotonic, so cloud opacity, rain/storm cover fade-in and the thin
+    // upper layer still work. Only alpha changes: RGB (sunset / moon / lightning tint below) is untouched. Fast clouds stay vanilla.
+    // Higher = more solid (1.0 = vanilla).
+    // The walls (fade-out style) get the SAME curve BEFORE the vertical fade below, so the wall alpha at its foot (y = 0) equals the
+    // underside alpha and the seam between them disappears; the fade then ramps it down towards the top as before.
+    const float UNDERSIDE_DENSITY = 3.0;
+    bool underside = direction == 0 && !useTopColor;
+    bool wall = direction >= 2 && !useTopColor;
+    if (underside || (wall && fadeOut)) color.a = 1.0 - pow(clamp(1.0 - color.a, 0.0, 1.0), UNDERSIDE_DENSITY);
+
     if (fadeOut) {
         float cameraAbove = smoothstep(-6.0, 6.0, -(CloudOffset.y + 0.5 * CellSize.y * thickness));
         color.a *= mix(1.0, mix(FADE_MIN_BELOW, FADE_MIN_ABOVE, cameraAbove), faceVertex.y);
@@ -161,15 +174,9 @@ void main() {
     // Lightning briefly lights every visible face with a cool white-blue flash.
     color.rgb = min(color.rgb + vec3(0.58, 0.68, 0.88) * lightning, vec3(1.0));
 
-    // Underside. From below you look at the base of the cloud, but vanilla alpha (~0.8, times layer opacity, times the distance
-    // fade in clouds.fsh) lets the layers behind it show through. The base gets a denser alpha curve instead of a flat 1.0:
-    // 1 - (1 - a)^UNDERSIDE_DENSITY keeps 0 at 0 and is monotonic, so cloud opacity, rain/storm cover fade-in and the thin
-    // upper layer still work. Only alpha changes: RGB (sunset / moon / lightning tint above) is untouched. Fast clouds stay vanilla.
-    // Higher = more solid (1.0 = vanilla).
-    const float UNDERSIDE_DENSITY = 3.0;
-    bool underside = direction == 0 && !useTopColor;
-    if (underside) color.a = 1.0 - pow(clamp(1.0 - color.a, 0.0, 1.0), UNDERSIDE_DENSITY);
-    vertexSolid = underside ? 1.0 : 0.0;
+    // Distance fade in clouds.fsh: the underside is "solid" (starts fading late). The fade-out walls blend from solid at the foot
+    // (1 - y = 1) to vanilla at the top, so the distance fade also has no step at the seam.
+    vertexSolid = underside ? 1.0 : ((wall && fadeOut) ? 1.0 - faceVertex.y : 0.0);
 
     vertexColor = color;
 }
