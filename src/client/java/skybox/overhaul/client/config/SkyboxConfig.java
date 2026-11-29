@@ -63,7 +63,7 @@ public final class SkyboxConfig {
 	public static float cloudOpacity = 1.0F;
 	/** Vertical stretch of the cloud blocks themselves (not the layer height), 0.25..3; 1 = vanilla. */
 	public static float cloudThickness = 1.0F;
-	/** Cloud style: false = classic, true = fade-out (soft translucent bottoms/edges). */
+	/** Cloud style: false = classic, true = fade-out (solid base, tops fade to translucent). */
 	public static boolean fadeOutClouds = false;
 	/** Cloud movement multiplier; 0 pauses the movement, 1 is vanilla speed. */
 	public static float cloudSpeed = 1.0F;

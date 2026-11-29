@@ -25,6 +25,7 @@ uniform isamplerBuffer CloudFaces;
 
 layout(location = 0) out float vertexDistance;
 layout(location = 1) out vec4 vertexColor;
+layout(location = 2) out float vertexSolid; // 1 on the underside of a fancy cloud, 0 elsewhere (clouds.fsh fades it later)
 
 const vec3[] vertices = vec3[](
     vec3(1, 0, 0), vec3(1, 0, 1), vec3(0, 0, 1), vec3(0, 0, 0),
@@ -73,13 +74,27 @@ void main() {
     float twilight = float((packedLighting >> 10u) & 0x3Fu) / 63.0;
     float moonlight = float((packedLighting >> 5u) & 0x1Fu) / 31.0;
     float lightning = float(packedLighting & 0x1Fu) / 31.0;
-    vec4 color = (useTopColor ? faceColors[1] : faceColors[direction]) * CloudColor;
+    vec4 face = useTopColor ? faceColors[1] : faceColors[direction];
+    // Fade-out style: flat face shading. Vanilla darkens the underside (0.7) and the walls (0.8 / 0.9) per direction, which draws
+    // hard edges between faces. With the fade-out gradient the walls melt into the underside only if all faces share one colour.
+    // 0 = vanilla shading, 1 = no directional shading. Sunset / moon / lightning lighting below is applied on top, unchanged.
+    const float FACE_SHADE_FLATTEN = 1.0;
+    if (fadeOut) face.rgb = mix(face.rgb, vec3(1.0), FACE_SHADE_FLATTEN);
+    vec4 color = face * CloudColor;
 
     // Cloud styles. faceVertex.y is 0..1 inside the cloud block, so styles follow any thickness automatically.
     // To add a style: pass a flag in the shape bits (CloudLighting.packShapeBits) and add a branch here.
-    // Fade-out: alpha ramps from FADE_MIN at the underside to 1.0 at the top. 0 = invisible underside, 1 = no fade.
-    const float FADE_MIN = 0.25;
-    if (fadeOut) color.a *= mix(FADE_MIN, 1.0, faceVertex.y);
+    // Fade-out: alpha ramps from 1.0 at the underside (base of the cloud) to a minimum at the top.
+    // From below the top may vanish completely (you look at the dense base). From above the top face IS the cloud, and the
+    // base / back walls are not in the mesh (the mesh builder culls them), so they can't show through: the top keeps
+    // FADE_MIN_ABOVE alpha instead (about what you'd see looking down through a cloud that is dense at the base).
+    // The two minimums blend by camera height relative to the cloud block (CloudOffset is camera-relative), so no pop.
+    const float FADE_MIN_BELOW = 0.0;
+    const float FADE_MIN_ABOVE = 0.55;
+    if (fadeOut) {
+        float cameraAbove = smoothstep(-6.0, 6.0, -(CloudOffset.y + 0.5 * CellSize.y * thickness));
+        color.a *= mix(1.0, mix(FADE_MIN_BELOW, FADE_MIN_ABOVE, cameraAbove), faceVertex.y);
+    }
 
     // Directional golden-hour lighting. Cloud mesh coordinates are world-axis aligned but
     // camera-relative, so +X is sunrise/east and -X is sunset/west from the viewer's position.
@@ -145,6 +160,16 @@ void main() {
 
     // Lightning briefly lights every visible face with a cool white-blue flash.
     color.rgb = min(color.rgb + vec3(0.58, 0.68, 0.88) * lightning, vec3(1.0));
+
+    // Underside. From below you look at the base of the cloud, but vanilla alpha (~0.8, times layer opacity, times the distance
+    // fade in clouds.fsh) lets the layers behind it show through. The base gets a denser alpha curve instead of a flat 1.0:
+    // 1 - (1 - a)^UNDERSIDE_DENSITY keeps 0 at 0 and is monotonic, so cloud opacity, rain/storm cover fade-in and the thin
+    // upper layer still work. Only alpha changes: RGB (sunset / moon / lightning tint above) is untouched. Fast clouds stay vanilla.
+    // Higher = more solid (1.0 = vanilla).
+    const float UNDERSIDE_DENSITY = 3.0;
+    bool underside = direction == 0 && !useTopColor;
+    if (underside) color.a = 1.0 - pow(clamp(1.0 - color.a, 0.0, 1.0), UNDERSIDE_DENSITY);
+    vertexSolid = underside ? 1.0 : 0.0;
 
     vertexColor = color;
 }
