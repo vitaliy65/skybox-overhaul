@@ -89,19 +89,24 @@ public final class SkyboxConfigScreen extends Screen {
 			"skybox-overhaul.config.stars", SkyboxConfig.starCount, 1500.0, 8000.0, "", 0, false,
 			v -> SkyboxConfig.starCount = (int) Math.round(v), false));
 
-		// Global offset moves every layer incl. the vanilla one; per-layer offsets are added on top of it.
+		// Global offset moves every layer (vanilla, middle, upper, storm); each layer's own offset is added on top.
 		addRenderableWidget(new StringWidget(left + 4, cloudHeadingY, columnWidth - 8, 10,
 			Component.translatable("skybox-overhaul.config.section.clouds"), this.font));
 		addRenderableWidget(new StyledSlider(left + 3, globalY, columnWidth - 6, CONTROL_HEIGHT,
 			"skybox-overhaul.config.cloud.global", SkyboxConfig.globalCloudHeightOffset,
 			-256.0, 256.0, " blocks", 0, false,
 			v -> SkyboxConfig.globalCloudHeightOffset = (float) Math.round(v), false));
-		addRenderableWidget(new StyledSlider(left + 3, vanillaY, columnWidth - 6, CONTROL_HEIGHT,
-			"skybox-overhaul.config.cloud.vanilla", SkyboxConfig.vanillaCloudLayerOffset,
-			-256.0, 256.0, " blocks", 0, false,
-			v -> SkyboxConfig.vanillaCloudLayerOffset = (float) Math.round(v), false));
 		int switchWidth = Math.min(88, columnWidth / 2 + 14);
 		int localSliderWidth = columnWidth - switchWidth - 10;
+		addRenderableWidget(toggle(left + 3, vanillaY, switchWidth, "skybox-overhaul.config.cloud.vanilla",
+			() -> SkyboxConfig.vanillaCloudLayerEnabled, v -> SkyboxConfig.vanillaCloudLayerEnabled = v,
+			this::rebuildWidgets));
+		StyledSlider vanillaOffset = new StyledSlider(left + switchWidth + 7, vanillaY, localSliderWidth,
+			CONTROL_HEIGHT, "skybox-overhaul.config.cloud.offset", SkyboxConfig.vanillaCloudLayerOffset,
+			-256.0, 256.0, " blocks", 0, false,
+			v -> SkyboxConfig.vanillaCloudLayerOffset = (float) Math.round(v), true);
+		vanillaOffset.active = SkyboxConfig.vanillaCloudLayerEnabled;
+		addRenderableWidget(vanillaOffset);
 		addRenderableWidget(toggle(left + 3, middleY, switchWidth, "skybox-overhaul.config.cloud.middle",
 			() -> SkyboxConfig.middleCloudLayerEnabled, v -> SkyboxConfig.middleCloudLayerEnabled = v,
 			this::rebuildWidgets));

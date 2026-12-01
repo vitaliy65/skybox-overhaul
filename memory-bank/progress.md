@@ -35,3 +35,6 @@
 - Added meteor showers to NightSky while retaining the version-specific render-pass API.
 - Pure-Java self-checks pass: SkyboxConfig, SkyPalette, GlowLayers, BiomeSky, FogMist, DistantStorm, MeteorShower, CloudMotion, CloudLighting.
 - Full Gradle compile not run: Gradle wrapper cannot download Gradle 9.8.2 because services.gradle.org is unreachable in this environment.
+
+## Cloud height offsets fix (2026-11-29)
+- Global offset теперь двигает все слои (vanilla/middle/upper/storm); у vanilla появился переключатель и свой offset как у middle/upper. Подробности в activeContext.md.

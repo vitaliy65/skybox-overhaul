@@ -126,3 +126,11 @@ v1.2.0: конфиг через Mod Menu (`SkyboxConfig` + `SkyboxConfigScreen`)
 - Added meteor showers to NightSky while retaining the version-specific render-pass API.
 - Pure-Java self-checks pass: SkyboxConfig, SkyPalette, GlowLayers, BiomeSky, FogMist, DistantStorm, MeteorShower, CloudMotion, CloudLighting.
 - Full Gradle compile not run: Gradle wrapper cannot download Gradle 9.8.2 because services.gradle.org is unreachable in this environment.
+
+## Cloud height offsets fix (2026-11-29)
+- Баг: `vanillaCloudLayerOffset` нигде не читался, `globalCloudHeightOffset` не трогал vanilla-слой (его `bottomY` идёт из LevelRenderer напрямую).
+- Теперь: `CloudRendererMixin.skybox$cloudHeight` (ModifyVariable на `bottomY`, только для vanilla-инстанса) добавляет global + vanilla offset через `CloudLayers.vanillaBottomY`. Исходная высота кладётся в `skybox$baseBottomY` и отдаётся `renderAdditional`, чтобы доп. слои не наследовали чужие смещения.
+- Каждый слой: base + global + свой offset. Storm-слои сидят на vanilla (+16/+32), поэтому следуют за vanilla offset.
+- Добавлен `vanillaCloudLayerEnabled`: `render`/`renderOit` vanilla отменяются (`ci.cancel()`) после отрисовки доп. слоёв; `prepare` остаётся (в его TAIL готовятся доп. слои).
+- UI: отдельный ползунок «Vanilla layer offset» убран; строка vanilla = переключатель + «Offset», как у Middle/Upper.
+- Проверено: self-check SkyboxConfig. Полная Gradle-сборка и игра не запускались.

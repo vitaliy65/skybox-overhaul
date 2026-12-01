@@ -62,10 +62,26 @@ public final class CloudLayers {
         registered = true;
     }
 
+    /**
+     * Final bottom Y of the vanilla layer: the height vanilla asked for + the global offset (shared by every
+     * layer) + the vanilla layer's own offset. Called by CloudRendererMixin before vanilla prepares its mesh.
+     */
+    public static float vanillaBottomY(float baseBottomY) {
+        return baseBottomY + SkyboxConfig.globalCloudHeightOffset + SkyboxConfig.vanillaCloudLayerOffset;
+    }
+
+    public static boolean isVanillaLayerEnabled() {
+        return SkyboxConfig.vanillaCloudLayerEnabled;
+    }
+
     public static boolean isAdditionalRenderer(CloudRenderer renderer) {
         return renderer == MIDDLE || renderer == UPPER || renderer == STORM_LOW || renderer == STORM_HIGH;
     }
 
+    /**
+     * @param bottomY the height vanilla asked for, BEFORE any offset of ours (each layer adds the global offset
+     *                and its own offset itself, so none of them inherits another layer's offset).
+     */
     public static void renderAdditional(
             int color,
             CloudStatus cloudStatus,
@@ -85,15 +101,18 @@ public final class CloudLayers {
         // rain strength. That prevents a visible cloud-pattern jump when rain starts or stops.
         updateWeatherDrift(worldGameTime, rain);
 
+        // Storm layers hug the vanilla layer (16/32 blocks above it), so they follow its offset too.
+        float stormBase = vanillaBottomY(bottomY);
+
         stormLowVisible = cover[0] > 0.01F;
         stormHighVisible = cover[1] > 0.01F;
         if (stormLowVisible) STORM_LOW.prepare(
                 applyOpacity(rainTintedColor, cover[0]), cloudStatus,
-                bottomY + STORM_LOW_HEIGHT_OFFSET + SkyboxConfig.globalCloudHeightOffset,
+                stormBase + STORM_LOW_HEIGHT_OFFSET,
                 range, cameraPosition, gameTime + STORM_LOW_PHASE_OFFSET, partialTicks);
         if (stormHighVisible) STORM_HIGH.prepare(
                 applyOpacity(rainTintedColor, cover[1]), cloudStatus,
-                bottomY + STORM_HIGH_HEIGHT_OFFSET + SkyboxConfig.globalCloudHeightOffset,
+                stormBase + STORM_HIGH_HEIGHT_OFFSET,
                 range, cameraPosition, gameTime + STORM_HIGH_PHASE_OFFSET, partialTicks);
 
         if (SkyboxConfig.middleCloudLayerEnabled) MIDDLE.prepare(

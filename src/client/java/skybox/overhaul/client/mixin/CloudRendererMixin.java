@@ -48,6 +48,24 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
     @Unique
     private static boolean skybox$warned;
 
+    /** Height vanilla asked for in the current prepare(), before our offsets; the extra layers start from it. */
+    @Unique
+    private static float skybox$baseBottomY;
+
+    /**
+     * The vanilla layer gets its bottomY straight from LevelRenderer, so the global + vanilla offsets have to be
+     * applied here. (Extra layers add their own offsets in CloudLayers; their prepare() must not be shifted twice.)
+     */
+    @ModifyVariable(
+            method = "prepare(ILnet/minecraft/client/CloudStatus;FILnet/minecraft/world/phys/Vec3;JF)V",
+            at = @At("HEAD"), argsOnly = true, ordinal = 0
+    )
+    private float skybox$cloudHeight(float bottomY) {
+        if (CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this)) return bottomY;
+        skybox$baseBottomY = bottomY;
+        return CloudLayers.vanillaBottomY(bottomY);
+    }
+
     @ModifyVariable(
             method = "prepare(ILnet/minecraft/client/CloudStatus;FILnet/minecraft/world/phys/Vec3;JF)V",
             at = @At("HEAD"), argsOnly = true
@@ -169,7 +187,7 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
             CloudLayers.renderAdditional(
                     color,
                     cloudStatus,
-                    bottomY,
+                    skybox$baseBottomY,
                     range,
                     cameraPosition,
                     gameTime,
@@ -180,14 +198,19 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
     }
 
     // 26.3: draw the extra layers right before vanilla draws its own (classic transparency path).
+    // The vanilla layer can be switched off: the extras are drawn first, then vanilla's own draw is cancelled.
     @Inject(
             method = "render(Lnet/minecraft/client/CloudStatus;Lcom/mojang/renderpearl/api/commands/RenderPass;)V",
             at = @At("HEAD"),
+            cancellable = true,
             require = 1
     )
     private void skybox$drawAdditionalLayers(CloudStatus cloudStatus, RenderPass renderPass, CallbackInfo ci) {
         if (!CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this)) {
             CloudLayers.drawAdditional(cloudStatus, renderPass);
+            if (!CloudLayers.isVanillaLayerEnabled()) {
+                ci.cancel();
+            }
         }
     }
 
@@ -197,12 +220,16 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
                     + "Lcom/mojang/renderpearl/api/textures/GpuTextureView;"
                     + "Lnet/minecraft/client/renderer/oit/OitRenderPassProvider$Parameters;)V",
             at = @At("HEAD"),
+            cancellable = true,
             require = 1
     )
     private void skybox$drawAdditionalLayersOit(CloudStatus cloudStatus, OitStage stage, GpuTextureView mainDepth,
                                                 OitRenderPassProvider.Parameters params, CallbackInfo ci) {
         if (!CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this)) {
             CloudLayers.drawAdditionalOit(cloudStatus, stage, mainDepth, params);
+            if (!CloudLayers.isVanillaLayerEnabled()) {
+                ci.cancel();
+            }
         }
     }
 }
