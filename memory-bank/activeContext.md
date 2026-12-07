@@ -1,3 +1,13 @@
+## 26.2 port from 26.3 (requested mod version 1.4.0)
+- Preserved the 26.2 Blaze3D render-pass implementation; no `com.mojang.renderpearl.*` imports or descriptors are used.
+- Ported 26.3 cloud controls: cloud thickness (0.25..3.0), fade-out style, vanilla cloud-layer enable switch, revised cloud panel layout/defaults, and matching EN/RU labels.
+- Ported the 26.3 packed cloud lighting/shape data into the two unused std140 padding words of 26.2's 48-byte `CloudInfo`: lighting at byte 28, thickness/style at byte 44. The 26.2 shader resource names and `#moj_import` syntax are retained.
+- Ported underside density, cloud wall fade continuity, flattened directional face shading for fade-out style, above/below fade blending, thickness scaling, and underside distance-fade behavior.
+- Ported storm layers to follow the vanilla layer's global + local height offsets; middle/upper layers retain their own independent offsets. Fixed duplicate `CloudMotion.advance()` in `CloudLayers.endFrame()`.
+- Vanilla cloud disable path still renders the extra layers before cancelling vanilla's layer.
+- Target remains Minecraft 26.2 / Fabric API 0.161.0 / Mod Menu 20.0.3; mod version set to 1.4.0.
+- NOT YET VERIFIED: full Gradle build, runtime, shader compilation, and visual cloud behavior. These must not be treated as passed.
+
 # Active Context
 
 ## Latest (насыщенный закат по референсу "Sunset of Seven Suns", перенесено из 26.3)

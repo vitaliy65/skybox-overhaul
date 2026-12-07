@@ -54,7 +54,9 @@ public final class SkyboxConfigScreen extends Screen {
 		int upperY = middleY + CLOUD_ROW_GAP;
 		int cloudAppearanceY = upperY + CLOUD_ROW_GAP;
 		int cloudAppearanceControlsY = cloudAppearanceY + 12;
-		int skyBottom = cloudAppearanceControlsY + CONTROL_HEIGHT + 2;
+		int cloudThicknessY = cloudAppearanceControlsY + ROW;
+		int cloudStyleY = cloudThicknessY + ROW;
+		int skyBottom = cloudStyleY + CONTROL_HEIGHT + 2;
 		int fogHeadingY = TOP + AURORA_ROWS * ROW + 3;
 		int fogY = fogHeadingY + 13;
 		int auroraBottom = fogY + CONTROL_HEIGHT + 2;
@@ -63,7 +65,7 @@ public final class SkyboxConfigScreen extends Screen {
 
 		// Background is a non-interactive widget so it is rendered behind all controls.
 		addRenderableWidget(new PanelBackground(this.width, footerY + 22, left, right, columnWidth,
-			cloudHeadingY, globalY, cloudAppearanceControlsY, fogHeadingY, fogY, footerY));
+			cloudHeadingY, globalY, cloudStyleY, fogHeadingY, fogY, footerY)); // cloudStyleY = last row of the cloud panel
 
 		addRenderableWidget(new StringWidget(8, 2, this.width - 16, 12, this.title, this.font));
 		addRenderableWidget(new StringWidget(left, 16, columnWidth, 10,
@@ -87,19 +89,24 @@ public final class SkyboxConfigScreen extends Screen {
 			"skybox-overhaul.config.stars", SkyboxConfig.starCount, 1500.0, 8000.0, "", 0, false,
 			v -> SkyboxConfig.starCount = (int) Math.round(v), false));
 
-		// Global offset moves every layer incl. the vanilla one; per-layer offsets are added on top of it.
+		// Global offset moves every layer (vanilla, middle, upper, storm); each layer's own offset is added on top.
 		addRenderableWidget(new StringWidget(left + 4, cloudHeadingY, columnWidth - 8, 10,
 			Component.translatable("skybox-overhaul.config.section.clouds"), this.font));
 		addRenderableWidget(new StyledSlider(left + 3, globalY, columnWidth - 6, CONTROL_HEIGHT,
 			"skybox-overhaul.config.cloud.global", SkyboxConfig.globalCloudHeightOffset,
 			-256.0, 256.0, " blocks", 0, false,
 			v -> SkyboxConfig.globalCloudHeightOffset = (float) Math.round(v), false));
-		addRenderableWidget(new StyledSlider(left + 3, vanillaY, columnWidth - 6, CONTROL_HEIGHT,
-			"skybox-overhaul.config.cloud.vanilla", SkyboxConfig.vanillaCloudLayerOffset,
-			-256.0, 256.0, " blocks", 0, false,
-			v -> SkyboxConfig.vanillaCloudLayerOffset = (float) Math.round(v), false));
 		int switchWidth = Math.min(88, columnWidth / 2 + 14);
 		int localSliderWidth = columnWidth - switchWidth - 10;
+		addRenderableWidget(toggle(left + 3, vanillaY, switchWidth, "skybox-overhaul.config.cloud.vanilla",
+			() -> SkyboxConfig.vanillaCloudLayerEnabled, v -> SkyboxConfig.vanillaCloudLayerEnabled = v,
+			this::rebuildWidgets));
+		StyledSlider vanillaOffset = new StyledSlider(left + switchWidth + 7, vanillaY, localSliderWidth,
+			CONTROL_HEIGHT, "skybox-overhaul.config.cloud.offset", SkyboxConfig.vanillaCloudLayerOffset,
+			-256.0, 256.0, " blocks", 0, false,
+			v -> SkyboxConfig.vanillaCloudLayerOffset = (float) Math.round(v), true);
+		vanillaOffset.active = SkyboxConfig.vanillaCloudLayerEnabled;
+		addRenderableWidget(vanillaOffset);
 		addRenderableWidget(toggle(left + 3, middleY, switchWidth, "skybox-overhaul.config.cloud.middle",
 			() -> SkyboxConfig.middleCloudLayerEnabled, v -> SkyboxConfig.middleCloudLayerEnabled = v,
 			this::rebuildWidgets));
@@ -131,6 +138,12 @@ public final class SkyboxConfigScreen extends Screen {
 			cloudAppearanceControlsY, appearanceSliderWidth, CONTROL_HEIGHT,
 			"skybox-overhaul.config.cloud.speed", SkyboxConfig.cloudSpeed,
 			0.0, 3.0, "x", 1, false, v -> SkyboxConfig.cloudSpeed = (float) v, false));
+
+		addRenderableWidget(new StyledSlider(left + 3, cloudThicknessY, columnWidth - 6, CONTROL_HEIGHT,
+			"skybox-overhaul.config.cloud.thickness", SkyboxConfig.cloudThickness,
+			0.25, 3.0, "x", 2, false, v -> SkyboxConfig.cloudThickness = (float) v, false));
+		addRenderableWidget(toggle(left + 3, cloudStyleY, columnWidth - 6, "skybox-overhaul.config.cloud.fade-out",
+			() -> SkyboxConfig.fadeOutClouds, v -> SkyboxConfig.fadeOutClouds = v, () -> {}));
 
 		// Aurora column: subordinate controls are visually disabled while the master switch is off.
 		boolean auroraOn = SkyboxConfig.auroraEnabled;

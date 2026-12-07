@@ -83,11 +83,9 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
 
 
     /**
-     * CloudInfo is std140: vec4 (16 bytes), vec3 + 4-byte padding, vec3 + 4-byte padding.
-     * The two padding floats are unused by vanilla. The mod shader reads them as packed sun
-     * direction/warmth phase and 3-channel twilight/moonlight/lightning values.
-     * This injection runs after vanilla has filled CloudInfo but before createRenderPass; mapping
-     * the UBO after the pass opens is illegal in the 26.2 command encoder and crashes the client.
+     * 26.2 CloudInfo is 48 bytes: CloudColor, CloudOffset, CellSize. The last float of
+     * CloudOffset and CellSize are std140 padding and are used for packed lighting and shape.
+     * Write both words before vanilla opens its render pass.
      */
     @Inject(
             method = "render",
@@ -98,28 +96,35 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
             require = 1
     )
     private void skybox$writeCloudLighting(
-            int color,
-            CloudStatus cloudStatus,
-            float bottomY,
-            int range,
-            Vec3 cameraPosition,
-            long gameTime,
-            float partialTicks,
-            CallbackInfo ci
+            int color, CloudStatus cloudStatus, float bottomY, int range, Vec3 cameraPosition,
+            long gameTime, float partialTicks, CallbackInfo ci
     ) {
-        float sunDirection = SkyboxState.valid ? CloudLighting.packedSunDirection(SkyboxState.sunAngle) : 1.0F;
-        float twilight = SkyboxState.valid
-                ? CloudLighting.twilightStrength(SkyboxState.sunAngle, SkyboxState.rainLevel)
-                : 0.0F;
-        float moonlight = SkyboxState.valid
-                ? CloudLighting.moonlightStrength(SkyboxState.sunAngle, SkyboxState.rainLevel)
-                : 0.0F;
+        float sunAngle = SkyboxState.valid ? SkyboxState.sunAngle : 0.0F;
+        float twilight = SkyboxState.valid ? CloudLighting.twilightStrength(sunAngle, SkyboxState.rainLevel) : 0.0F;
+        float moonlight = SkyboxState.valid ? CloudLighting.moonlightStrength(sunAngle, SkyboxState.rainLevel) : 0.0F;
         float lightning = SkyboxState.valid ? SkyboxState.lightningFlash : 0.0F;
-
+        int lighting = CloudLighting.packLightingBits(sunAngle, twilight, moonlight, lightning);
+        int shape = CloudLighting.packShapeBits(SkyboxConfig.cloudThickness, SkyboxConfig.fadeOutClouds);
         try (GpuBufferSlice.MappedView view = this.ubo.currentBuffer().map(false, true)) {
             ByteBuffer data = view.data();
-            data.putFloat(28, sunDirection);
-            data.putFloat(44, CloudLighting.packLighting(twilight, moonlight, lightning));
+            if (data.limit() < 48) throw new IllegalStateException("CloudInfo buffer too small for 26.2 padding: " + data.limit());
+            data.putInt(28, lighting);
+            data.putInt(44, shape);
+        }
+    }
+
+    /** When disabled, still render the extra layers, but skip vanilla's own layer. */
+    @Inject(method = "render", at = @At("HEAD"), cancellable = true)
+    private void skybox$disableVanillaLayer(
+            int color, CloudStatus cloudStatus, float bottomY, int range, Vec3 cameraPosition,
+            long gameTime, float partialTicks, CallbackInfo ci
+    ) {
+        if (!CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this) && !CloudLayers.isVanillaLayerEnabled()) {
+            long worldGameTime = Minecraft.getInstance().level == null ? gameTime : Minecraft.getInstance().level.getGameTime();
+            CloudLayers.renderAdditional(color, cloudStatus,
+                    bottomY - SkyboxConfig.globalCloudHeightOffset - SkyboxConfig.vanillaCloudLayerOffset,
+                    range, cameraPosition, gameTime, partialTicks, worldGameTime);
+            ci.cancel();
         }
     }
 

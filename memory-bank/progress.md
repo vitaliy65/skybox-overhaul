@@ -1,3 +1,11 @@
+## 26.2 update to mod 1.4.0 (ported from 26.3, 2026-12-07)
+- Ported cloud thickness, fade-out cloud style, vanilla cloud-layer toggle, updated cloud defaults/UI and localization from 26.3.
+- Ported cloud shader behavior to 26.2 shader filenames and Mojang import syntax: underside density, continuous wall/base alpha, fade-out gradient, thickness, flattened face shading, and underside distance fade.
+- Adapted custom CloudInfo data to 26.2's 48-byte std140 layout: lighting word at byte 28, shape word at byte 44. Java uses Blaze3D `GpuBufferSlice`; no RenderPearl imports remain in source.
+- Retained 26.2 render/event APIs where 26.3's shared RenderPass and OIT methods are not available.
+- Pure-Java self-checks pass: SkyboxConfig, BiomeSky, SkyPalette, GlowLayers, CloudLighting. JSON manifests/localizations parse successfully.
+- Full Gradle build NOT run: wrapper could not download Gradle 9.8.2 (`services.gradle.org` DNS unavailable). Game launch and shader compilation NOT verified.
+
 # Progress
 
 ## What Works
