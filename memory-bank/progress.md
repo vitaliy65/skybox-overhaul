@@ -38,3 +38,9 @@
 
 ## Cloud height offsets fix (2026-11-29)
 - Global offset теперь двигает все слои (vanilla/middle/upper/storm); у vanilla появился переключатель и свой offset как у middle/upper. Подробности в activeContext.md.
+
+## Реальные палитры неба (2026-12-12)
+- `SkyPalette`: закат/рассвет по реальным данным (зенит синий, тёплое на горизонте), см. activeContext.md. В игре не проверено.
+
+## Облака: рассвет/закат по граням (2026-12-12)
+- `clouds.vsh` + `CloudLighting.sunWarmth/DAWN_STRENGTH`: см. activeContext.md. Шейдер валидирован glslang (со стабами), в игре не проверено.

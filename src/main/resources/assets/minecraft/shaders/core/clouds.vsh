@@ -45,6 +45,14 @@ const vec4[] faceColors = vec4[](
     vec4(0.9, 0.9, 0.9, 1.0)
 );
 
+// Piecewise-smooth colour ramp over s = 0 .. 0.85 with stops at 0, 0.22, 0.45, 0.65, 0.85.
+vec3 ramp5(vec3 a, vec3 b, vec3 c, vec3 d, vec3 e, float s) {
+    vec3 r = mix(a, b, smoothstep(0.00, 0.22, s));
+    r = mix(r, c, smoothstep(0.22, 0.45, s));
+    r = mix(r, d, smoothstep(0.45, 0.65, s));
+    return mix(r, e, smoothstep(0.65, 0.85, s));
+}
+
 void main() {
     int quadVertex = gl_VertexIndex % 4;
     int index = (gl_VertexIndex / 4) * 3;
@@ -109,59 +117,51 @@ void main() {
         color.a *= mix(1.0, mix(FADE_MIN_BELOW, FADE_MIN_ABOVE, cameraAbove), faceVertex.y);
     }
 
-    // Directional golden-hour lighting. Cloud mesh coordinates are world-axis aligned but
-    // camera-relative, so +X is sunrise/east and -X is sunset/west from the viewer's position.
-    // The tint is a continuous azimuth gradient: cool violet on the shadow side, rose in the
-    // transition, and peach/amber toward the low sun. It is deliberately visible in both
-    // Fancy (extruded faces) and Fast (flat faces) cloud modes.
+    // Twilight lighting. Mesh coordinates are world-axis aligned but camera-relative: +X is east (sunrise), -X is west (sunset).
+    // Every face takes a colour from three ramps (sun-facing / shaded / underside) keyed by the sunset phase, as in a real sky:
+    // beige -> gold -> rose -> mauve -> blue-violet, undersides ending dark violet, the side away from the sun darker.
+    // Day (twilight = 0) stays flat. Palette = edit the ramp5 stops below.
     float sunSide = (packedBits & 0x80000000u) != 0u ? -1.0 : 1.0;
+    float dawn = sunSide > 0.0 ? 1.0 : 0.0;
 
     float horizontalDistance = length(pos.xz);
     vec2 cloudAzimuth = pos.xz / max(horizontalDistance, 0.001);
     float sunAlignment = clamp(dot(cloudAzimuth, vec2(sunSide, 0.0)), -1.0, 1.0);
 
-    // A broad transition gives the clouds a real sky-wide gradient rather than a hard half-sky mask.
-    vec3 shadowViolet = vec3(0.42, 0.45, 0.66);
-    vec3 rosePink = vec3(0.78, 0.50, 0.68);
-    vec3 dustyRose = vec3(0.91, 0.61, 0.71);
-    vec3 peach = vec3(1.00, 0.65, 0.47);
-    vec3 amber = vec3(1.00, 0.76, 0.53);
-
-    float roseBlend = smoothstep(-0.78, 0.20, sunAlignment);
-    float amberBlend = smoothstep(0.24, 0.92, sunAlignment);
-    vec3 warmRamp = mix(shadowViolet, rosePink, roseBlend);
-    warmRamp = mix(warmRamp, peach, amberBlend * 0.72);
-    warmRamp = mix(warmRamp, amber, amberBlend * 0.34);
-
-    // After the sun drops below the horizon, the orange ramp cools into a pink/violet
-    // afterglow. The phase comes from the warmth channel packed into PackedSunLighting.
-    vec3 afterglowRamp = mix(shadowViolet * 0.92, rosePink * 0.94,
-                             smoothstep(-0.72, 0.28, sunAlignment));
-    afterglowRamp = mix(afterglowRamp, dustyRose,
-                        smoothstep(0.12, 0.94, sunAlignment) * 0.58);
-    vec3 twilightColor = mix(afterglowRamp, warmRamp, warmPhase);
-
-    // The low horizon catches the strongest colour. Overhead clouds still receive a weaker
-    // atmospheric bounce, so the gradient does not disappear when the player looks upward.
+    // Overhead clouds still get a weaker bounce, so the colour does not vanish when looking up.
     float viewElevation = degrees(atan(abs(pos.y), max(horizontalDistance, 0.001)));
     float horizonInfluence = 1.0 - smoothstep(12.0, 58.0, viewElevation);
     float elevationFactor = mix(0.58, 1.0, horizonInfluence);
     float tintStrength = clamp(twilight * elevationFactor * 0.88, 0.0, 0.82);
 
-    // Blend rather than only multiply RGB: the previous multiplicative tint mostly darkened
-    // white clouds and produced too little hue shift to be visible in-game.
-    vec3 twilightLit = color.rgb * 0.46 + twilightColor * 0.64;
-    color.rgb = mix(color.rgb, twilightLit, tintStrength);
+    // phase: 0 = sun still high (beige), ~0.2 = on the horizon (gold), 0.45 rose, 0.65 mauve, 0.85 = deep twilight.
+    // warmPhase falls 1 -> 0 between +2 and -12 deg; before that the rising twilight strength warms beige into gold.
+    float phase = (1.0 - warmPhase) * 0.85 + 0.20 * smoothstep(0.30, 0.95, twilight) * warmPhase;
 
-    // In Fancy mode, the vertical cloud wall facing the sun gets an extra warm rim light.
-    // Direction values follow Minecraft Direction: WEST=4, EAST=5.
-    bool sunFacingWall = (sunSide > 0.0 && direction == 5)
-                      || (sunSide < 0.0 && direction == 4);
-    if (sunFacingWall && !useTopColor) {
-        float rimStrength = twilight * 0.24;
-        vec3 rimColor = mix(vec3(0.80, 0.57, 0.76), vec3(1.0, 0.64, 0.43), warmPhase);
-        color.rgb = mix(color.rgb, rimColor, rimStrength);
+    // Walls: toward the sun = 1, away = -1, side walls 0 (WEST = 4, EAST = 5). Top is lit from above. glow = backlit clouds around the sun.
+    float toward = sunSide > 0.0 ? (direction == 5 ? 1.0 : (direction == 4 ? -1.0 : 0.0))
+                                 : (direction == 4 ? 1.0 : (direction == 5 ? -1.0 : 0.0));
+    float glow = smoothstep(0.20, 0.95, sunAlignment) * horizonInfluence;
+    float lit = clamp((direction == 1 ? 0.85 : smoothstep(-0.6, 1.0, toward)) + 0.45 * glow, 0.0, 1.0);
+
+    vec3 litColor = ramp5(vec3(1.00, 0.90, 0.74), vec3(1.00, 0.76, 0.50), vec3(0.98, 0.56, 0.50), vec3(0.80, 0.50, 0.66), vec3(0.58, 0.48, 0.74), phase);
+    vec3 shadeColor = ramp5(vec3(0.82, 0.70, 0.62), vec3(0.74, 0.54, 0.52), vec3(0.52, 0.38, 0.55), vec3(0.34, 0.32, 0.60), vec3(0.22, 0.26, 0.52), phase);
+    vec3 underColor = ramp5(vec3(0.78, 0.72, 0.68), vec3(0.62, 0.46, 0.44), vec3(0.42, 0.28, 0.42), vec3(0.28, 0.20, 0.42), vec3(0.16, 0.13, 0.32), phase);
+    litColor = mix(litColor, vec3(0.92, 0.62, 0.74), 0.25 * dawn); // dawn: cooler, pinker
+
+    vec3 faceColor = mix(shadeColor, litColor, lit);
+    if (direction == 0) {
+        // underside: dark, but the part toward the low sun still glows until the deep twilight
+        faceColor = mix(underColor, mix(underColor, litColor, 0.55), glow * (1.0 - smoothstep(0.50, 0.85, phase)));
+    } else if (direction >= 2) {
+        faceColor = mix(faceColor, underColor, (1.0 - faceVertex.y) * 0.45); // wall foot melts into the dark base
     }
+    // sky-wide gradient: clouds on the far side of the sky are a little darker and cooler
+    faceColor *= mix(vec3(1.0), vec3(0.84, 0.87, 0.98), 1.0 - smoothstep(-0.8, 0.0, sunAlignment));
+
+    // Albedo, not additive: keeps the vanilla day/night dimming (lumBase) at half weight so afterglow clouds stay readable.
+    float lumBase = dot(color.rgb, vec3(0.30, 0.59, 0.11));
+    color.rgb = mix(color.rgb, faceColor * mix(1.0, lumBase, 0.5), tintStrength);
 
     // Cold moon fill comes from the opposite X direction to the sun, with a subtle directional gradient.
     float moonSide = -sunSide;
