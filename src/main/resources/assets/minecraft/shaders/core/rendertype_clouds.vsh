@@ -10,8 +10,8 @@ const int FLAG_USE_TOP_COLOR = 1 << 5;
 const int FLAG_EXTRA_Z = 1 << 6;
 const int FLAG_EXTRA_X = 1 << 7;
 
-// The last component of the two vec3 members occupies std140 padding in vanilla CloudInfo.
-// CloudRenderer still writes the exact same 48-byte layout.
+// 26.2 CloudInfo is 48 bytes. Its padding words at CloudOffset.w (byte 28) and CellSize.w (byte 44)
+// carry lighting and shape/style bits separately; CloudColor.a remains plain alpha.
 layout(std140) uniform CloudInfo {
     vec4 CloudColor;
     vec4 CloudOffset;
@@ -22,6 +22,7 @@ uniform isamplerBuffer CloudFaces;
 
 out float vertexDistance;
 out vec4 vertexColor;
+out float vertexSolid; // 1 on the underside of a fancy cloud, 0 elsewhere (rendertype_clouds.fsh fades it later)
 
 const vec3[] vertices = vec3[](
     vec3(1, 0, 0), vec3(1, 0, 1), vec3(0, 0, 1), vec3(0, 0, 0),
@@ -63,26 +64,62 @@ void main() {
     cellZ = (cellZ << 1) | ((dirAndFlags & FLAG_EXTRA_Z) >> 6);
 
     vec3 faceVertex = vertices[(direction * 4) + (isInsideFace ? 3 - quadVertex : quadVertex)];
-    vec3 pos = (faceVertex * CellSize.xyz) + (vec3(cellX, 0, cellZ) * CellSize.xyz) + CloudOffset.xyz;
+    // decode (mirrors CloudLighting.java): thickness stretches only the cloud block's height; code 0 = unset = 1.0x
+    uint packedBits = floatBitsToUint(CloudOffset.w);
+    uint shapeBits = floatBitsToUint(CellSize.w);
+    uint thicknessCode = (shapeBits >> 23u) & 0x3Fu;
+    float thickness = thicknessCode == 0u ? 1.0 : float(thicknessCode) / 21.0;
+    bool fadeOut = (shapeBits & 0x00400000u) != 0u;
+
+    vec3 pos = (faceVertex * CellSize.xyz * vec3(1.0, thickness, 1.0)) + (vec3(cellX, 0, cellZ) * CellSize.xyz) + CloudOffset.xyz;
     gl_Position = ProjMat * ModelViewMat * vec4(pos, 1.0);
     vertexDistance = fog_spherical_distance(pos);
 
-    vec4 color = (useTopColor ? faceColors[1] : faceColors[direction]) * CloudColor;
+    uint packedLighting = packedBits;
+    float warmPhase = float((packedLighting >> 16u) & 0x3Fu) / 63.0;
+    float twilight = float((packedLighting >> 10u) & 0x3Fu) / 63.0;
+    float moonlight = float((packedLighting >> 5u) & 0x1Fu) / 31.0;
+    float lightning = float(packedLighting & 0x1Fu) / 31.0;
+    vec4 face = useTopColor ? faceColors[1] : faceColors[direction];
+    // Fade-out style: flat face shading. Vanilla darkens the underside (0.7) and the walls (0.8 / 0.9) per direction, which draws
+    // hard edges between faces. With the fade-out gradient the walls melt into the underside only if all faces share one colour.
+    // 0 = vanilla shading, 1 = no directional shading. Sunset / moon / lightning lighting below is applied on top, unchanged.
+    const float FACE_SHADE_FLATTEN = 1.0;
+    if (fadeOut) face.rgb = mix(face.rgb, vec3(1.0), FACE_SHADE_FLATTEN);
+    vec4 color = face * CloudColor;
 
-    float packedSunDirection = CloudOffset.w;
-    float sunSide = packedSunDirection < 0.0 ? -1.0 : 1.0;
-    float warmPhase = clamp((abs(packedSunDirection) - 1.0) * 2.0, 0.0, 1.0);
-    // CellSize.w carries three packed 8-bit lighting values: sunset/dawn, moonlight, lightning.
-    // Every packed integer through 0xFFFFFF is exactly representable by a 32-bit float.
-    float packedLighting = max(CellSize.w, 0.0);
-    float twilight = mod(packedLighting, 256.0) / 255.0;
-    float moonlight = mod(floor(packedLighting / 256.0), 256.0) / 255.0;
-    float lightning = floor(packedLighting / 65536.0) / 255.0;
+    // Cloud styles. faceVertex.y is 0..1 inside the cloud block, so styles follow any thickness automatically.
+    // To add a style: pass a flag in the shape bits (CloudLighting.packShapeBits) and add a branch here.
+    // Fade-out: alpha ramps from 1.0 at the underside (base of the cloud) to a minimum at the top.
+    // From below the top may vanish completely (you look at the dense base). From above the top face IS the cloud, and the
+    // base / back walls are not in the mesh (the mesh builder culls them), so they can't show through: the top keeps
+    // FADE_MIN_ABOVE alpha instead (about what you'd see looking down through a cloud that is dense at the base).
+    // The two minimums blend by camera height relative to the cloud block (CloudOffset is camera-relative), so no pop.
+    const float FADE_MIN_BELOW = 0.0;
+    const float FADE_MIN_ABOVE = 0.55;
+
+    // Dense base. From below you look at the base of the cloud, but vanilla alpha (~0.8, times layer opacity, times the distance
+    // fade in clouds.fsh) lets the layers behind it show through. The base gets a denser alpha curve instead of a flat 1.0:
+    // 1 - (1 - a)^UNDERSIDE_DENSITY keeps 0 at 0 and is monotonic, so cloud opacity, rain/storm cover fade-in and the thin
+    // upper layer still work. Only alpha changes: RGB (sunset / moon / lightning tint below) is untouched. Fast clouds stay vanilla.
+    // Higher = more solid (1.0 = vanilla).
+    // The walls (fade-out style) get the SAME curve BEFORE the vertical fade below, so the wall alpha at its foot (y = 0) equals the
+    // underside alpha and the seam between them disappears; the fade then ramps it down towards the top as before.
+    const float UNDERSIDE_DENSITY = 3.0;
+    bool underside = direction == 0 && !useTopColor;
+    bool wall = direction >= 2 && !useTopColor;
+    if (underside || (wall && fadeOut)) color.a = 1.0 - pow(clamp(1.0 - color.a, 0.0, 1.0), UNDERSIDE_DENSITY);
+
+    if (fadeOut) {
+        float cameraAbove = smoothstep(-6.0, 6.0, -(CloudOffset.y + 0.5 * CellSize.y * thickness));
+        color.a *= mix(1.0, mix(FADE_MIN_BELOW, FADE_MIN_ABOVE, cameraAbove), faceVertex.y);
+    }
 
     // Twilight lighting. Mesh coordinates are world-axis aligned but camera-relative: +X is east (sunrise), -X is west (sunset).
     // Every face takes a colour from three ramps (sun-facing / shaded / underside) keyed by the sunset phase, as in a real sky:
     // beige -> gold -> rose -> mauve -> blue-violet, undersides ending dark violet, the side away from the sun darker.
     // Day (twilight = 0) stays flat. Palette = edit the ramp5 stops below.
+    float sunSide = (packedLighting & 0x80000000u) != 0u ? -1.0 : 1.0;
     float dawn = sunSide > 0.0 ? 1.0 : 0.0;
 
     float horizontalDistance = length(pos.xz);
@@ -131,17 +168,20 @@ void main() {
     const float TWILIGHT_DENSITY = 1.8;
     color.a = 1.0 - pow(clamp(1.0 - color.a, 0.0, 1.0), mix(1.0, TWILIGHT_DENSITY, tintStrength));
 
-    // The moon is on the opposite side of the solar path. Its contribution is deliberately
-    // weak and blue-white, but it lifts the cloud faces instead of leaving night clouds black.
-    float moonFacing = smoothstep(-0.45, 0.92, -sunAlignment);
-    vec3 moonTint = mix(vec3(0.25, 0.33, 0.53), vec3(0.58, 0.70, 0.94), moonFacing);
-    float moonBlend = moonlight * (0.16 + 0.34 * moonFacing);
-    color.rgb = mix(color.rgb, max(color.rgb, moonTint), moonBlend);
+    // Cold moon fill comes from the opposite X direction to the sun, with a subtle directional gradient.
+    float moonSide = -sunSide;
+    float moonAlignment = clamp(dot(cloudAzimuth, vec2(moonSide, 0.0)), -1.0, 1.0);
+    float moonFacing = smoothstep(-0.40, 0.85, moonAlignment);
+    float moonInfluence = moonlight * (0.42 + 0.58 * moonFacing);
+    vec3 moonTint = vec3(0.40, 0.56, 0.88);
+    color.rgb = mix(color.rgb, color.rgb * 0.90 + moonTint * 0.32, moonInfluence);
 
-    // ClientLevel's sky-flash timer drives a brief cloud-wide lightning pulse.
-    vec3 lightningTint = vec3(0.78, 0.87, 1.0);
-    color.rgb = mix(color.rgb, max(color.rgb, lightningTint), lightning * 0.94);
-    color.rgb = min(color.rgb + vec3(0.05, 0.07, 0.11) * lightning, vec3(1.0));
+    // Lightning briefly lights every visible face with a cool white-blue flash.
+    color.rgb = min(color.rgb + vec3(0.58, 0.68, 0.88) * lightning, vec3(1.0));
+
+    // Distance fade in clouds.fsh: the underside is "solid" (starts fading late). The fade-out walls blend from solid at the foot
+    // (1 - y = 1) to vanilla at the top, so the distance fade also has no step at the seam.
+    vertexSolid = underside ? 1.0 : ((wall && fadeOut) ? 1.0 - faceVertex.y : 0.0);
 
     vertexColor = color;
 }

@@ -64,6 +64,10 @@ public final class CloudLayers {
         registered = true;
     }
 
+    public static boolean isVanillaLayerEnabled() {
+        return SkyboxConfig.vanillaCloudLayerEnabled;
+    }
+
     public static boolean isAdditionalRenderer(CloudRenderer renderer) {
         return renderer == MIDDLE || renderer == UPPER || renderer == STORM_LOW || renderer == STORM_HIGH;
     }
@@ -88,11 +92,12 @@ public final class CloudLayers {
         updateWeatherDrift(worldGameTime, rain);
         float thunder = clamp01(SkyboxState.thunderLevel);
         float[] cover = CloudLighting.stormCover(rain, thunder, SkyboxConfig.stormClouds);
-        // Storm layers first (lowest to highest), the old layers keep their order after them.
+        // Storm layers follow the vanilla layer offset; middle and upper keep independent offsets.
+        float stormBase = bottomY + SkyboxConfig.globalCloudHeightOffset + SkyboxConfig.vanillaCloudLayerOffset;
         if (cover[0] > 0.01F) STORM_LOW.render(
                 applyOpacity(rainTintedColor, cover[0]),
                 cloudStatus,
-                bottomY + STORM_LOW_HEIGHT_OFFSET + SkyboxConfig.globalCloudHeightOffset,
+                stormBase + STORM_LOW_HEIGHT_OFFSET,
                 range,
                 cameraPosition,
                 gameTime + STORM_LOW_PHASE_OFFSET,
@@ -101,7 +106,7 @@ public final class CloudLayers {
         if (cover[1] > 0.01F) STORM_HIGH.render(
                 applyOpacity(rainTintedColor, cover[1]),
                 cloudStatus,
-                bottomY + STORM_HIGH_HEIGHT_OFFSET + SkyboxConfig.globalCloudHeightOffset,
+                stormBase + STORM_HIGH_HEIGHT_OFFSET,
                 range,
                 cameraPosition,
                 gameTime + STORM_HIGH_PHASE_OFFSET,

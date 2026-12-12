@@ -8,19 +8,20 @@ import net.minecraft.client.renderer.SkyRenderer;
 import net.minecraft.client.renderer.state.level.SkyRenderState;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.resources.model.sprite.AtlasManager;
-import net.minecraft.world.level.MoonPhase;
 import net.minecraft.world.level.dimension.DimensionType.Skybox;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import skybox.overhaul.client.SkyboxState;
 import skybox.overhaul.client.cloud.CloudLighting;
 import skybox.overhaul.client.config.SkyboxConfig;
-import skybox.overhaul.client.sky.FogMist;
-import skybox.overhaul.client.sky.HorizonHaze;
 import skybox.overhaul.client.sky.NightSky;
+import skybox.overhaul.client.SkyboxState;
+import skybox.overhaul.client.sky.BiomeGroups;
+import skybox.overhaul.client.sky.BiomeSky;
+import skybox.overhaul.client.sky.HorizonHaze;
+import skybox.overhaul.client.sky.FogMist;
 import skybox.overhaul.client.sky.SkyPalette;
 import skybox.overhaul.client.sky.TwilightGlow;
 
@@ -84,14 +85,20 @@ public class SkyRendererMixin {
 		SkyboxState.rainLevel = level.getRainLevel(partialTicks);
 		SkyboxState.thunderLevel = level.getThunderLevel(partialTicks);
 		SkyboxState.gameTime = level.getGameTime();
+		SkyboxState.skyboxActive = state.skybox != Skybox.NONE && state.skybox != Skybox.END;
 		SkyboxState.lightningFlash = CloudLighting.lightningStrength(
 			((ClientLevelAccessor) (Object) level).skybox$getSkyFlashTime());
-		SkyboxState.skyboxActive = state.skybox != Skybox.NONE && state.skybox != Skybox.END;
-		if (!SkyboxState.skyboxActive) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player != null) {
+			BiomeSky.update(BiomeGroups.of(level.getBiome(mc.player.blockPosition())));
+		}
+		if (state.skybox == Skybox.NONE || state.skybox == Skybox.END) {
+			FogMist.clear();
 			return;
 		}
 		SkyboxState.rainBrightness = state.rainBrightness;
 		SkyboxState.sunAngle = state.sunAngle;
+		FogMist.strength(SkyboxState.sunAngle, SkyboxState.gameTime, SkyboxState.rainLevel);
 		state.skyColor = SkyPalette.sky(state.skyColor, state.sunAngle, level.getRainLevel(partialTicks));
 	}
 }

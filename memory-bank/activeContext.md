@@ -1,10 +1,7 @@
-## 26.1 port of the 26.3 update of 2026-12-12
-- Перенесено из 26.3: реальные палитры неба (`SkyPalette`, только массивы), сумеречное освещение облаков по граням + усиленный цвет/плотность (`rendertype_clouds.vsh`: `ramp5`, `TWILIGHT_DENSITY`), `CloudLighting.packedSunDirection` (одна фаза утром и вечером) + `DAWN_STRENGTH = 0.65`, строго Overworld (`SkyboxState.isOverworld`; гейты в `SkyRendererMixin`, `FogRendererMixin`, `AtmosphericFogEnvironmentMixin`, `CloudRendererMixin`, `AuroraRenderer`).
-- Оставлено 26.1: своя упаковка UBO (байт 28 = знак стороны + фаза, байт 44 = 3 байта twilight/moon/lightning), Blaze3D, имена `rendertype_clouds.*`. Вне Overworld в оба слова пишутся нейтральные значения (1.0 и 0).
-- НЕ переносилось (в 26.1 этого нет, это более ранние обновления 26.2/26.3): толщина облаков, fade-out стиль, плотный низ, переключатель ванильного слоя, BiomeSky.
-- Проверено: самопроверки CloudLighting/SkyPalette/GlowLayers/FogMist/CloudMotion/SkyboxConfig/MeteorShower/DistantStorm проходят. НЕ проверено: Gradle-сборка, GLSL, игра.
-
-# Active Context
+## 26.1 brought to feature parity with 26.3 (as of 2026-12-12), version 1.4.0
+- Перенесено из 26.3 (через уже портированную 26.2): облака (толщина, fade-out, плотный низ, переключатель ванильного слоя, storm-слои следуют смещению ванильного), BiomeSky/BiomeGroups + хуки в `SkyPalette.fog/sky` и `SkyRendererMixin`, конфиг и экран (`SkyboxConfig`, `SkyboxConfigScreen`, lang en/ru), `CloudLighting` (две UBO-слова: байт 28 свет, байт 44 форма), шейдеры `rendertype_clouds.vsh/fsh` целиком (реальные палитры, сумеречное освещение по граням, `vertexSolid`), реальные палитры неба, строго Overworld (`SkyboxState.isOverworld`).
+- Оставлено 26.1: пакеты (`SkyboxState` и `SkyboxPipelines` в корне, `NightSky` в `sky/`), render-слой (`SkyboxPipelines`, `AuroraRenderer`, `HorizonHaze`, `TwilightGlow`, `NightSky`), `SkyboxOverhaulClient` (`ResourceManagerHelper`, `LevelRenderEvents`), `mapBuffer` через command encoder в `CloudRendererMixin`, `TextureManager/AtlasManager` в init `SkyRendererMixin`, `setScreen`. В `SkyPalette` сохранены собственные 26.1-правки (`dawnStrength`, плавный вечерний сдвиг s).
+- Проверено: самопроверки CloudLighting/SkyPalette/GlowLayers/BiomeSky/FogMist/CloudMotion/SkyboxConfig/MeteorShower/DistantStorm проходят. НЕ проверено: Gradle-сборка, GLSL, игра.
 
 ## Latest (ванильный слой облаков двигается global offset + свой слайдер)
 - Баг: `globalCloudHeightOffset` прибавлялся только в `CloudLayers` (доп. слои), оригинальный слой рисовался с исходным `bottomY`. Фикс в `CloudRendererMixin`: `@ModifyVariable` на `bottomY` (ordinal 0) для не-доп. рендерера = `bottomY + global + vanillaCloudLayerOffset`. TAIL-инжект видит уже сдвинутый `bottomY`, поэтому в `renderAdditional` передаётся `bottomY - global - vanilla` (CloudLayers сам добавляет global, ванильный офсет на доп. слои не влияет).

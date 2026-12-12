@@ -24,14 +24,16 @@ public final class SkyPalette {
 
 	private SkyPalette() {}
 
-	/** Fog colour: vanilla blended toward the directional palette's horizon colour. */
+	/** Fog colour: vanilla blended toward the directional palette's horizon colour, then the biome tint on top. */
 	public static int fog(int vanilla, float sunAngleRad, float rain) {
-		return mix(vanilla, sampleForTime(HORIZON, DAWN_HORIZON, sunAngleRad), SkyboxConfig.paletteStrength * (1.0F - rain));
+		int palette = mix(vanilla, sampleForTime(HORIZON, DAWN_HORIZON, sunAngleRad), SkyboxConfig.paletteStrength * (1.0F - rain));
+		return BiomeSky.tint(palette, true, sunAngleRad, rain);
 	}
 
-	/** Sky disc colour: vanilla blended toward the directional palette's zenith colour. */
+	/** Sky disc colour: vanilla blended toward the directional palette's zenith colour, then the biome tint on top. */
 	public static int sky(int vanilla, float sunAngleRad, float rain) {
-		return mix(vanilla, sampleForTime(ZENITH, DAWN_ZENITH, sunAngleRad), SkyboxConfig.paletteStrength * (1.0F - rain));
+		int palette = mix(vanilla, sampleForTime(ZENITH, DAWN_ZENITH, sunAngleRad), SkyboxConfig.paletteStrength * (1.0F - rain));
+		return BiomeSky.tint(palette, false, sunAngleRad, rain);
 	}
 
 	/** 0..1 dawn haze boost, strongest while the sun is just below/above the eastern horizon. */

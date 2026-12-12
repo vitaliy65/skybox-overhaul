@@ -21,12 +21,12 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import skybox.overhaul.client.SkyboxState;
 import skybox.overhaul.client.cloud.CloudLayers;
 import skybox.overhaul.client.cloud.CloudLighting;
 import skybox.overhaul.client.cloud.CloudMotion;
 import skybox.overhaul.client.cloud.CloudTextureOverride;
 import skybox.overhaul.client.config.SkyboxConfig;
+import skybox.overhaul.client.SkyboxState;
 
 @Mixin(CloudRenderer.class)
 public abstract class CloudRendererMixin implements CloudTextureOverride {
@@ -41,32 +41,29 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
     }
 
     @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, ordinal = 0)
+    private float skybox$vanillaCloudHeight(float bottomY) {
+        if (CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this) || !skybox$overworld()) return bottomY;
+        return bottomY + SkyboxConfig.globalCloudHeightOffset + SkyboxConfig.vanillaCloudLayerOffset;
+    }
+
+    @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private int skybox$cloudOpacity(int color) {
         return CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this) || !skybox$overworld()
                 ? color : CloudLighting.applyOpacity(color, SkyboxConfig.cloudOpacity);
     }
 
-    // Cloud speed = shift of the cloud clock by (speed - 1) per elapsed tick (CloudMotion, advanced in endFrame).
-    // Extra layers are rendered from this method's TAIL, so they already get the shifted clock.
     @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true)
-    private long skybox$cloudClock(long gameTime) {
+    private long skybox$cloudSpeed(long gameTime) {
         if (CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this) || !skybox$overworld()) return gameTime;
         CloudMotion.seenTick(gameTime);
         return CloudMotion.time(gameTime);
     }
 
     @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, ordinal = 1)
-    private float skybox$cloudPartial(float partialTicks) {
+    private float skybox$cloudPartialTickSpeed(float partialTicks) {
         if (CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this) || !skybox$overworld()) return partialTicks;
         CloudMotion.seenPartial(partialTicks);
         return CloudMotion.partial(partialTicks);
-    }
-
-    // Vanilla layer height = vanilla bottomY + global offset + its own offset (the extra layers do the same in CloudLayers).
-    @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, ordinal = 0)
-    private float skybox$cloudHeight(float bottomY) {
-        if (CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this) || !skybox$overworld()) return bottomY;
-        return bottomY + SkyboxConfig.globalCloudHeightOffset + SkyboxConfig.vanillaCloudLayerOffset;
     }
 
     @Override
@@ -93,11 +90,9 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
 
 
     /**
-     * CloudInfo is std140: vec4 (16 bytes), vec3 + 4-byte padding, vec3 + 4-byte padding.
-     * The two padding floats are unused by vanilla. The mod shader reads them as packed sun
-     * direction/warmth phase and 3-channel twilight/moonlight/lightning values.
-     * This injection runs after vanilla has filled CloudInfo but before createRenderPass; mapping
-     * the UBO after the pass opens is illegal in the 26.1 command encoder and crashes the client.
+     * 26.2 CloudInfo is 48 bytes: CloudColor, CloudOffset, CellSize. The last float of
+     * CloudOffset and CellSize are std140 padding and are used for packed lighting and shape.
+     * Write both words before vanilla opens its render pass.
      */
     @Inject(
             method = "render",
@@ -108,31 +103,38 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
             require = 1
     )
     private void skybox$writeCloudLighting(
-            int color,
-            CloudStatus cloudStatus,
-            float bottomY,
-            int range,
-            Vec3 cameraPosition,
-            long gameTime,
-            float partialTicks,
-            CallbackInfo ci
+            int color, CloudStatus cloudStatus, float bottomY, int range, Vec3 cameraPosition,
+            long gameTime, float partialTicks, CallbackInfo ci
     ) {
-        // Not the Overworld: neutral values (no tint). The words may hold stale values from an Overworld frame, so always write them.
-        boolean sky = SkyboxState.valid && skybox$overworld();
-        float sunDirection = sky ? CloudLighting.packedSunDirection(SkyboxState.sunAngle) : 1.0F;
-        float twilight = sky
-                ? CloudLighting.twilightStrength(SkyboxState.sunAngle, SkyboxState.rainLevel)
-                : 0.0F;
-        float moonlight = sky
-                ? CloudLighting.moonlightStrength(SkyboxState.sunAngle, SkyboxState.rainLevel)
-                : 0.0F;
-        float lightning = sky ? SkyboxState.lightningFlash : 0.0F;
-
+        boolean overworld = skybox$overworld();
+        float sunAngle = SkyboxState.valid && overworld ? SkyboxState.sunAngle : 0.0F;
+        float twilight = SkyboxState.valid && overworld ? CloudLighting.twilightStrength(sunAngle, SkyboxState.rainLevel) : 0.0F;
+        float moonlight = SkyboxState.valid && overworld ? CloudLighting.moonlightStrength(sunAngle, SkyboxState.rainLevel) : 0.0F;
+        float lightning = SkyboxState.valid && overworld ? SkyboxState.lightningFlash : 0.0F;
+        // Not the Overworld: both words 0 = vanilla shape and no tint (the words may hold stale values from an Overworld frame).
+        int lighting = overworld ? CloudLighting.packLightingBits(sunAngle, twilight, moonlight, lightning) : 0;
+        int shape = overworld ? CloudLighting.packShapeBits(SkyboxConfig.cloudThickness, SkyboxConfig.fadeOutClouds) : 0;
         try (GpuBuffer.MappedView view = RenderSystem.getDevice().createCommandEncoder()
                 .mapBuffer(this.ubo.currentBuffer(), false, true)) {
             ByteBuffer data = view.data();
-            data.putFloat(28, sunDirection);
-            data.putFloat(44, CloudLighting.packLighting(twilight, moonlight, lightning));
+            if (data.limit() < 48) throw new IllegalStateException("CloudInfo buffer too small for 26.2 padding: " + data.limit());
+            data.putInt(28, lighting);
+            data.putInt(44, shape);
+        }
+    }
+
+    /** When disabled, still render the extra layers, but skip vanilla's own layer. */
+    @Inject(method = "render", at = @At("HEAD"), cancellable = true)
+    private void skybox$disableVanillaLayer(
+            int color, CloudStatus cloudStatus, float bottomY, int range, Vec3 cameraPosition,
+            long gameTime, float partialTicks, CallbackInfo ci
+    ) {
+        if (!CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this) && skybox$overworld() && !CloudLayers.isVanillaLayerEnabled()) {
+            long worldGameTime = Minecraft.getInstance().level == null ? gameTime : Minecraft.getInstance().level.getGameTime();
+            CloudLayers.renderAdditional(color, cloudStatus,
+                    bottomY - SkyboxConfig.globalCloudHeightOffset - SkyboxConfig.vanillaCloudLayerOffset,
+                    range, cameraPosition, gameTime, partialTicks, worldGameTime);
+            ci.cancel();
         }
     }
 
@@ -154,8 +156,6 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
             CloudLayers.renderAdditional(
                     color,
                     cloudStatus,
-                    // TAIL sees the shifted bottomY: strip the global + vanilla offsets so extra layers stay relative to
-                    // the original height (CloudLayers adds the global offset itself, the vanilla one must not leak in).
                     bottomY - SkyboxConfig.globalCloudHeightOffset - SkyboxConfig.vanillaCloudLayerOffset,
                     range,
                     cameraPosition,
