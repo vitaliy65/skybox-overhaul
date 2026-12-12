@@ -1,5 +1,7 @@
 package skybox.overhaul.client.render;
 
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import org.joml.Vector4f;
 
 /** Last fog values vanilla computed this frame (render thread only). */
@@ -20,6 +22,11 @@ public final class SkyboxState {
 	/** 0..1 short-lived lightning flash intensity for the current frame. */
 	public static float lightningFlash;
 	public static boolean valid;
+
+	/** The mod only touches the Overworld (not the Nether, the End or any custom dimension): everything it draws or recolours is gated by this. */
+	public static boolean isOverworld(ClientLevel level) {
+		return level != null && level.dimension() == Level.OVERWORLD;
+	}
 
 	private SkyboxState() {}
 }

@@ -131,8 +131,9 @@ void main() {
     // Overhead clouds still get a weaker bounce, so the colour does not vanish when looking up.
     float viewElevation = degrees(atan(abs(pos.y), max(horizontalDistance, 0.001)));
     float horizonInfluence = 1.0 - smoothstep(12.0, 58.0, viewElevation);
-    float elevationFactor = mix(0.58, 1.0, horizonInfluence);
-    float tintStrength = clamp(twilight * elevationFactor * 0.88, 0.0, 0.82);
+    // Vanilla CloudColor is a neutral grey at dusk/dawn, so the tint has to win over it: it ramps up early (golden hour)
+    // and nearly replaces the grey at the peak; overhead clouds keep 75% of it.
+    float tintStrength = clamp(smoothstep(0.0, 0.6, twilight) * mix(0.75, 1.0, horizonInfluence) * 0.96, 0.0, 0.96);
 
     // phase: 0 = sun still high (beige), ~0.2 = on the horizon (gold), 0.45 rose, 0.65 mauve, 0.85 = deep twilight.
     // warmPhase falls 1 -> 0 between +2 and -12 deg; before that the rising twilight strength warms beige into gold.
@@ -144,9 +145,9 @@ void main() {
     float glow = smoothstep(0.20, 0.95, sunAlignment) * horizonInfluence;
     float lit = clamp((direction == 1 ? 0.85 : smoothstep(-0.6, 1.0, toward)) + 0.45 * glow, 0.0, 1.0);
 
-    vec3 litColor = ramp5(vec3(1.00, 0.90, 0.74), vec3(1.00, 0.76, 0.50), vec3(0.98, 0.56, 0.50), vec3(0.80, 0.50, 0.66), vec3(0.58, 0.48, 0.74), phase);
-    vec3 shadeColor = ramp5(vec3(0.82, 0.70, 0.62), vec3(0.74, 0.54, 0.52), vec3(0.52, 0.38, 0.55), vec3(0.34, 0.32, 0.60), vec3(0.22, 0.26, 0.52), phase);
-    vec3 underColor = ramp5(vec3(0.78, 0.72, 0.68), vec3(0.62, 0.46, 0.44), vec3(0.42, 0.28, 0.42), vec3(0.28, 0.20, 0.42), vec3(0.16, 0.13, 0.32), phase);
+    vec3 litColor = ramp5(vec3(1.00, 0.90, 0.74), vec3(1.00, 0.74, 0.42), vec3(1.00, 0.52, 0.42), vec3(0.86, 0.46, 0.64), vec3(0.62, 0.46, 0.80), phase);
+    vec3 shadeColor = ramp5(vec3(0.84, 0.70, 0.62), vec3(0.78, 0.52, 0.50), vec3(0.58, 0.36, 0.56), vec3(0.38, 0.30, 0.64), vec3(0.24, 0.26, 0.58), phase);
+    vec3 underColor = ramp5(vec3(0.80, 0.72, 0.66), vec3(0.66, 0.44, 0.42), vec3(0.46, 0.27, 0.44), vec3(0.30, 0.19, 0.46), vec3(0.17, 0.12, 0.36), phase);
     litColor = mix(litColor, vec3(0.92, 0.62, 0.74), 0.25 * dawn); // dawn: cooler, pinker
 
     vec3 faceColor = mix(shadeColor, litColor, lit);
@@ -158,10 +159,16 @@ void main() {
     }
     // sky-wide gradient: clouds on the far side of the sky are a little darker and cooler
     faceColor *= mix(vec3(1.0), vec3(0.84, 0.87, 0.98), 1.0 - smoothstep(-0.8, 0.0, sunAlignment));
+    faceColor *= 1.0 - 0.45 * smoothstep(0.62, 0.85, phase); // deep twilight: clouds go dark together with the sky
 
-    // Albedo, not additive: keeps the vanilla day/night dimming (lumBase) at half weight so afterglow clouds stay readable.
+    // Albedo, not additive. The grey vanilla brightness (lumBase) only counts at 30%, so a dim vanilla dusk colour does not
+    // wash the hues out; at night the tint is already faded to 0 by twilight.
     float lumBase = dot(color.rgb, vec3(0.30, 0.59, 0.11));
-    color.rgb = mix(color.rgb, faceColor * mix(1.0, lumBase, 0.5), tintStrength);
+    color.rgb = mix(color.rgb, faceColor * mix(1.0, lumBase, 0.3), tintStrength);
+    // Twilight clouds get denser so their colour is not drowned by the sky behind them. Same curve on every face (seams stay hidden);
+    // alpha 0 stays 0. 1.0 = off.
+    const float TWILIGHT_DENSITY = 1.8;
+    color.a = 1.0 - pow(clamp(1.0 - color.a, 0.0, 1.0), mix(1.0, TWILIGHT_DENSITY, tintStrength));
 
     // Cold moon fill comes from the opposite X direction to the sun, with a subtle directional gradient.
     float moonSide = -sunSide;

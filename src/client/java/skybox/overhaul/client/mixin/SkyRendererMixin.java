@@ -52,6 +52,7 @@ public class SkyRendererMixin {
 	// ponytail: vanilla star buffer is still built, just never drawn; cancel the build if the VRAM matters.
 	@Inject(method = "renderStars", at = @At("HEAD"), cancellable = true)
 	private void skybox$stars(RenderPass pass, float starBrightness, PoseStack poseStack, CallbackInfo ci) {
+		if (!SkyboxState.isOverworld(Minecraft.getInstance().level)) return; // vanilla stars elsewhere
 		skybox$night.render(pass, poseStack, starBrightness);
 		ci.cancel();
 	}
@@ -66,6 +67,7 @@ public class SkyRendererMixin {
 	// After the disc (gradient + haze, then our twilight glow), before vanilla sunrise fan / sun / moon / stars.
 	@Inject(method = "renderSkyDisc", at = @At("TAIL"))
 	private void skybox$haze(RenderPass pass, Vector3fc skyColor, CallbackInfo ci) {
+		if (!SkyboxState.isOverworld(Minecraft.getInstance().level)) return;
 		skybox$haze.render(pass, skybox$zenith);
 		skybox$glow.render(pass);
 		AuroraRenderer.drawInSky(pass);
@@ -74,7 +76,7 @@ public class SkyRendererMixin {
 	// Vanilla's sunrise/sunset fan: 16-segment triangle fan, blocky next to the sun. TwilightGlow replaces it.
 	@Inject(method = "renderSunriseAndSunset", at = @At("HEAD"), cancellable = true)
 	private void skybox$noFan(RenderPass pass, PoseStack poseStack, float sunAngle, Vector4fc sunriseAndSunsetColor, CallbackInfo ci) {
-		if (SkyboxConfig.hideVanillaFan && SkyboxState.valid) {
+		if (SkyboxConfig.hideVanillaFan && SkyboxState.valid && SkyboxState.isOverworld(Minecraft.getInstance().level)) {
 			ci.cancel();
 		}
 	}
@@ -94,17 +96,23 @@ public class SkyRendererMixin {
 			skybox$zenith = vanilla;
 			return skyColor;
 		}
+		if (!SkyboxState.isOverworld(level)) { // Nether / End / sky-less: vanilla sky colour, nothing of ours
+			SkyboxState.lightningFlash = 0.0F;
+			SkyboxState.skyboxActive = false;
+			FogMist.clear();
+			skybox$zenith = vanilla;
+			return skyColor;
+		}
 		float partialTicks = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
 		float rain = level.getRainLevel(partialTicks);
 		float sunAngle = mc.gameRenderer.mainCamera().attributeProbe().getValue(EnvironmentAttributes.SUN_ANGLE, partialTicks) * ((float) Math.PI / 180.0F);
 		SkyboxState.rainLevel = rain;
 		SkyboxState.thunderLevel = level.getThunderLevel(partialTicks);
 		SkyboxState.gameTime = level.getGameTime();
-		SkyboxState.skyboxActive = level.dimensionType().hasSkyLight();
+		SkyboxState.skyboxActive = true;
 		SkyboxState.rainBrightness = 1.0F - rain;
 		SkyboxState.sunAngle = sunAngle;
-		if (SkyboxState.skyboxActive) FogMist.strength(sunAngle, SkyboxState.gameTime, rain);
-		else FogMist.clear();
+		FogMist.strength(sunAngle, SkyboxState.gameTime, rain);
 		SkyboxState.lightningFlash = CloudLighting.lightningStrength(
 				((ClientLevelAccessor) (Object) level).skybox$getSkyFlashTime());
 		if (mc.player != null) {

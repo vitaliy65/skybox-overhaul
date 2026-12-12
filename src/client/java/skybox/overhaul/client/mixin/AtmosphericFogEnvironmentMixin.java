@@ -1,6 +1,7 @@
 package skybox.overhaul.client.mixin;
 
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.fog.environment.AtmosphericFogEnvironment;
 import net.minecraft.world.attribute.EnvironmentAttributes;
@@ -11,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import skybox.overhaul.client.render.SkyboxState;
 import skybox.overhaul.client.sky.SkyPalette;
 
 @Mixin(AtmosphericFogEnvironment.class)
@@ -22,7 +24,8 @@ public class AtmosphericFogEnvironmentMixin {
 	@Redirect(method = "getBaseColor", require = 1,
 		at = @At(value = "INVOKE", target = "Lorg/joml/Vector3fc;dot(FFF)F"))
 	private float skybox$noViewTint(Vector3fc forward, float x, float y, float z) {
-		return 0.0F;
+		// Only in sky dimensions; Nether / End keep vanilla's view tint.
+		return SkyboxState.isOverworld(Minecraft.getInstance().level) ? 0.0F : forward.dot(x, y, z);
 	}
 
 	// Horizon colour by sun height. Fog colour = what far terrain fades into AND what the sky
@@ -31,6 +34,7 @@ public class AtmosphericFogEnvironmentMixin {
 	// ARGB ints, so convert in/out. Return a fresh vector: never mutate the one vanilla gave us.
 	@Inject(method = "getBaseColor", at = @At("RETURN"), cancellable = true)
 	private void skybox$palette(ClientLevel level, Camera camera, int renderDistance, float partialTicks, CallbackInfoReturnable<Vector3f> cir) {
+		if (!SkyboxState.isOverworld(level)) return; // Nether / End: vanilla fog colour
 		float sunAngle = camera.attributeProbe().getValue(EnvironmentAttributes.SUN_ANGLE, partialTicks) * ((float) Math.PI / 180.0F);
 		Vector3fc v = cir.getReturnValue();
 		int vanilla = 0xFF000000 | to8(v.x()) << 16 | to8(v.y()) << 8 | to8(v.z());

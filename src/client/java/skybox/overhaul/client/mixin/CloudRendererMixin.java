@@ -48,6 +48,12 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
     @Unique
     private static boolean skybox$warned;
 
+    /** Every cloud hook of ours works in the Overworld only; other dimensions keep vanilla clouds untouched. */
+    @Unique
+    private static boolean skybox$overworld() {
+        return SkyboxState.isOverworld(Minecraft.getInstance().level);
+    }
+
     /** Height vanilla asked for in the current prepare(), before our offsets; the extra layers start from it. */
     @Unique
     private static float skybox$baseBottomY;
@@ -61,7 +67,7 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
             at = @At("HEAD"), argsOnly = true, ordinal = 0
     )
     private float skybox$cloudHeight(float bottomY) {
-        if (CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this)) return bottomY;
+        if (CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this) || !skybox$overworld()) return bottomY;
         skybox$baseBottomY = bottomY;
         return CloudLayers.vanillaBottomY(bottomY);
     }
@@ -71,7 +77,7 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
             at = @At("HEAD"), argsOnly = true
     )
     private long skybox$cloudSpeed(long gameTime) {
-        if (CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this)) return gameTime;
+        if (CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this) || !skybox$overworld()) return gameTime;
         CloudMotion.seenTick(gameTime);
         return CloudMotion.time(gameTime);
     }
@@ -81,7 +87,7 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
             at = @At("HEAD"), argsOnly = true, ordinal = 1
     )
     private float skybox$cloudPartialTickSpeed(float partialTicks) {
-        if (CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this)) return partialTicks;
+        if (CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this) || !skybox$overworld()) return partialTicks;
         CloudMotion.seenPartial(partialTicks);
         return CloudMotion.partial(partialTicks);
     }
@@ -132,16 +138,22 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
             float partialTicks,
             CallbackInfo ci
     ) {
-        float twilight = SkyboxState.valid
+        boolean sky = SkyboxState.valid && skybox$overworld();
+        float twilight = sky
                 ? CloudLighting.twilightStrength(SkyboxState.sunAngle, SkyboxState.rainLevel)
                 : 0.0F;
-        float moonlight = SkyboxState.valid
+        float moonlight = sky
                 ? CloudLighting.moonlightStrength(SkyboxState.sunAngle, SkyboxState.rainLevel)
                 : 0.0F;
-        float lightning = SkyboxState.valid ? SkyboxState.lightningFlash : 0.0F;
+        float lightning = sky ? SkyboxState.lightningFlash : 0.0F;
 
         try (GpuBufferSlice.MappedView view = this.ubo.currentBuffer().map(false, true)) {
             ByteBuffer data = view.data();
+            if (!skybox$overworld()) {
+                // Not the Overworld: vanilla alpha and shape. The spare word may hold a stale value from an Overworld frame, so clear it.
+                if (data.limit() >= 44) data.putFloat(28, 0.0F);
+                return;
+            }
             // Plain alpha = this layer's own alpha (extra layers arrive with their local opacity already in
             // `color`) times the global opacity. Works with and without shader packs. Written whenever
             // offset 12 exists, independent of the lighting word fitting.
@@ -156,7 +168,7 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
                 }
                 return;
             }
-            int lighting = SkyboxState.valid
+            int lighting = sky
                     ? CloudLighting.packLightingBits(SkyboxState.sunAngle, twilight, moonlight, lightning)
                     : 0;
             int shape = CloudLighting.packShapeBits(SkyboxConfig.cloudThickness, SkyboxConfig.fadeOutClouds);
@@ -181,7 +193,7 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
     ) {
         CloudRenderer self = (CloudRenderer) (Object) this;
 
-        if (!CloudLayers.isAdditionalRenderer(self)) {
+        if (!CloudLayers.isAdditionalRenderer(self) && skybox$overworld()) {
             Minecraft mc = Minecraft.getInstance();
             long worldGameTime = mc.level == null ? gameTime : mc.level.getGameTime();
             CloudLayers.renderAdditional(
@@ -206,7 +218,7 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
             require = 1
     )
     private void skybox$drawAdditionalLayers(CloudStatus cloudStatus, RenderPass renderPass, CallbackInfo ci) {
-        if (!CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this)) {
+        if (!CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this) && skybox$overworld()) {
             CloudLayers.drawAdditional(cloudStatus, renderPass);
             if (!CloudLayers.isVanillaLayerEnabled()) {
                 ci.cancel();
@@ -225,7 +237,7 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
     )
     private void skybox$drawAdditionalLayersOit(CloudStatus cloudStatus, OitStage stage, GpuTextureView mainDepth,
                                                 OitRenderPassProvider.Parameters params, CallbackInfo ci) {
-        if (!CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this)) {
+        if (!CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this) && skybox$overworld()) {
             CloudLayers.drawAdditionalOit(cloudStatus, stage, mainDepth, params);
             if (!CloudLayers.isVanillaLayerEnabled()) {
                 ci.cancel();

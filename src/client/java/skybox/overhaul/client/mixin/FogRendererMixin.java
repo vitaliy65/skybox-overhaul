@@ -32,7 +32,11 @@ public class FogRendererMixin {
 	// before a RETURN injector of ours would run, so a late edit never reached Sodium's terrain.
 	@ModifyExpressionValue(method = "setupFog", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Mth;clamp(FFF)F"))
 	private float skybox$softFogFade(float vanillaFade, @Local(argsOnly = true) Camera camera,
-			@Local(argsOnly = true) int renderDistanceInChunks) {
+			@Local(argsOnly = true) int renderDistanceInChunks, @Local(argsOnly = true) ClientLevel level) {
+		if (!SkyboxState.isOverworld(level)) {
+			FogMist.clear(); // anywhere but the Overworld: exact vanilla span
+			return vanillaFade;
+		}
 		if (camera.getFluidInCamera() != FogType.NONE) {
 			return vanillaFade;
 		}
@@ -40,12 +44,9 @@ public class FogRendererMixin {
 		float fade = Mth.lerp(SkyboxConfig.fogTransition, vanillaFade, Math.max(vanillaFade, end * MAX_FADE_SHARE));
 		// Morning / after-rain mist rides on the same hook: the ramp grows toward the camera, so the fog is closer
 		// (and, like the soft edge, it reaches Sodium's terrain shader). Strength 0 = off.
-		float mist = SkyboxState.skyboxActive
-			? FogMist.strength(SkyboxState.sunAngle, SkyboxState.gameTime, SkyboxState.rainLevel) : 0.0F;
+		float mist = FogMist.strength(SkyboxState.sunAngle, SkyboxState.gameTime, SkyboxState.rainLevel);
 		if (mist > 0.0F) {
 			fade = Mth.lerp(mist, fade, Math.max(fade, end * MIST_FADE_SHARE));
-		} else if (!SkyboxState.skyboxActive) {
-			FogMist.clear();
 		}
 		return Math.min(fade, end);
 	}
@@ -53,6 +54,10 @@ public class FogRendererMixin {
 	// Grab the exact fog colour terrain fades into, so the sky haze matches it perfectly.
 	@Inject(method = "setupFog", at = @At("RETURN"))
 	private void skybox$captureFog(Camera camera, int renderDistanceInChunks, DeltaTracker deltaTracker, float darkenWorldAmount, ClientLevel level, CallbackInfoReturnable<FogData> cir) {
+		if (!SkyboxState.isOverworld(level)) {
+			SkyboxState.valid = false; // outside the Overworld the mod reads and draws nothing
+			return;
+		}
 		SkyboxState.FOG.set(cir.getReturnValue().color);
 		SkyboxState.valid = true;
 	}
