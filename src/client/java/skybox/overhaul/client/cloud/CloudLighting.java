@@ -6,20 +6,20 @@ import skybox.overhaul.client.sky.GlowLayers;
 public final class CloudLighting {
     private CloudLighting() {}
 
+    /** Share of the evening cloud tint that the morning gets. */
+    private static final float DAWN_STRENGTH = 0.65F;
+
     /** World-X direction of the low sun: east at sunrise (+X), west at sunset (-X). */
     public static float sunSideX(float sunAngle) {
         return GlowLayers.sunInWest(sunAngle) ? -1.0F : 1.0F;
     }
 
-    /** Warm-vs-afterglow phase 0..1 (dawn stays rose-blue, not amber). */
+    /** Sun phase 0..1: 1 = sun at/above 2 deg (beige -> gold), 0 = 12 deg below (deep blue-violet). Same at dawn and dusk; the cloud vertex shader cools the dawn colours. */
     public static float sunWarmth(float sunAngle) {
-        float elevation = GlowLayers.sunElevationDeg(sunAngle);
-        float warmth = smoothstep(-12.0F, 2.0F, elevation);
-        if (sunSideX(sunAngle) > 0.0F) warmth *= 0.28F;
-        return warmth;
+        return smoothstep(-12.0F, 2.0F, GlowLayers.sunElevationDeg(sunAngle));
     }
 
-    /** Evening glow is stronger and warmer; morning retains only a restrained pink-blue afterglow. */
+    /** Evening glow is stronger; morning is the same but weaker (DAWN_STRENGTH). */
     public static float twilightStrength(float sunAngle, float rain) {
         float elevation = GlowLayers.sunElevationDeg(sunAngle);
         float gold = GlowLayers.weight(GlowLayers.ALL[0], elevation);
@@ -28,7 +28,7 @@ public final class CloudLighting {
         float violet = GlowLayers.weight(GlowLayers.ALL[3], elevation);
         float strength = Math.max(gold,
                 Math.max(orange * 0.90F, Math.max(pink * 0.84F, violet * 0.96F)));
-        if (sunSideX(sunAngle) > 0.0F) strength *= 0.30F;
+        if (sunSideX(sunAngle) > 0.0F) strength *= DAWN_STRENGTH;
         strength *= 0.94F * (1.0F - clamp01(rain) * 0.78F);
         return clamp01(strength);
     }
@@ -154,7 +154,7 @@ public final class CloudLighting {
         float lateSunset = sunset + (float) Math.toRadians(15.0);
         check(twilightStrength(lateSunset, 0.0F) > 0.25F, "violet afterglow remains visible below horizon");
         check(twilightStrength(sunset, 1.0F) < twilightStrength(sunset, 0.0F), "rain softens sunset light");
-        check(sunWarmth(sunrise) < sunWarmth(sunset), "dawn is less warm");
+        check(Math.abs(sunWarmth(sunrise) - sunWarmth(sunset)) < 1e-4F && sunWarmth(sunset) > sunWarmth(sunset + (float) Math.toRadians(8.0)), "same phase at dawn and dusk, falls below the horizon");
         check(moonlightStrength((float) Math.PI, 0.0F) > 0.19F, "moonlight at midnight");
         check(moonlightStrength(0.0F, 0.0F) == 0.0F, "no moonlight at noon");
         check(moonlightStrength((float) Math.PI, 1.0F) < moonlightStrength((float) Math.PI, 0.0F), "rain dims moonlight");

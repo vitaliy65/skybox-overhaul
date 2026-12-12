@@ -42,6 +42,7 @@ public class SkyRendererMixin {
 	// ponytail: vanilla star buffer is still built, just never drawn; cancel the build if the VRAM matters.
 	@Inject(method = "renderStars", at = @At("HEAD"), cancellable = true)
 	private void skybox$stars(float starBrightness, PoseStack poseStack, CallbackInfo ci) {
+		if (!SkyboxState.isOverworld(Minecraft.getInstance().level)) return; // vanilla stars elsewhere
 		skybox$night.render(poseStack, starBrightness);
 		ci.cancel();
 	}
@@ -56,6 +57,7 @@ public class SkyRendererMixin {
 	// After the disc (gradient + haze, then our twilight glow), before vanilla sunrise fan / sun / moon / stars.
 	@Inject(method = "renderSkyDisc", at = @At("TAIL"))
 	private void skybox$haze(int skyColor, CallbackInfo ci) {
+		if (!SkyboxState.isOverworld(Minecraft.getInstance().level)) return;
 		skybox$haze.render(skyColor);
 		skybox$glow.render();
 	}
@@ -63,7 +65,7 @@ public class SkyRendererMixin {
 	// Vanilla's sunrise/sunset fan: 16-segment triangle fan, blocky next to the sun. TwilightGlow replaces it.
 	@Inject(method = "renderSunriseAndSunset", at = @At("HEAD"), cancellable = true)
 	private void skybox$noFan(PoseStack poseStack, float sunAngle, int sunriseAndSunsetColor, CallbackInfo ci) {
-		if (SkyboxConfig.hideVanillaFan && SkyboxState.valid) {
+		if (SkyboxConfig.hideVanillaFan && SkyboxState.valid && SkyboxState.isOverworld(Minecraft.getInstance().level)) {
 			ci.cancel();
 		}
 	}
@@ -72,6 +74,12 @@ public class SkyRendererMixin {
 	// vanilla's sky shader fades disc -> fog colour toward the horizon = the gradient.
 	@Inject(method = "extractRenderState", at = @At("TAIL"))
 	private void skybox$zenith(ClientLevel level, float partialTicks, Camera camera, SkyRenderState state, CallbackInfo ci) {
+		if (!SkyboxState.isOverworld(level)) { // Nether / End / custom dimension: vanilla sky colour, nothing of ours
+			SkyboxState.lightningFlash = 0.0F;
+			SkyboxState.skyboxActive = false;
+			FogMist.clear();
+			return;
+		}
 		SkyboxState.rainLevel = level.getRainLevel(partialTicks);
 		SkyboxState.thunderLevel = level.getThunderLevel(partialTicks);
 		SkyboxState.gameTime = level.getGameTime();

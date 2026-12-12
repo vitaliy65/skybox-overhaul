@@ -22,6 +22,7 @@ import java.util.OptionalDouble;
 import java.util.Random;
 import skybox.overhaul.client.config.SkyboxConfig;
 import skybox.overhaul.client.render.SkyboxPipelines;
+import skybox.overhaul.client.render.SkyboxState;
 
 /**
  * Loads nearby aurora patches and fades each new patch in.
@@ -74,7 +75,7 @@ public final class AuroraRenderer {
 		lastFrame = now;
 
 		boolean show = false;
-		if (SkyboxConfig.auroraEnabled) {
+		if (SkyboxConfig.auroraEnabled && SkyboxState.isOverworld(level)) {
 			long dayTime = level.getOverworldClockTime() % 24000;
 			boolean night = dayTime > 13000 && dayTime < 23000;
 			show = night && (!SkyboxConfig.auroraColdOnly

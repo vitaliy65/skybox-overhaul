@@ -1,3 +1,8 @@
+## 26.2 port of the 26.3 update of 2026-12-12
+- Перенесено из 26.3: реальные палитры неба (`SkyPalette`), сумеречное освещение облаков по граням + усиленный цвет/плотность в сумерках (`rendertype_clouds.vsh`: `ramp5`, `TWILIGHT_DENSITY`), `CloudLighting.sunWarmth/DAWN_STRENGTH`, строго Overworld (`SkyboxState.isOverworld`; гейты в `SkyRendererMixin`, `FogRendererMixin`, `AtmosphericFogEnvironmentMixin`, `CloudRendererMixin`, `AuroraRenderer`).
+- Оставлено 26.2: Blaze3D, имена `rendertype_clouds.*`, `#moj_import`, два слова UBO (байт 28 свет, байт 44 форма), fog `getBaseColor` возвращает ARGB int. Вне Overworld оба слова UBO пишутся нулём.
+- Проверено: самопроверки CloudLighting/SkyPalette/GlowLayers/BiomeSky/FogMist/CloudMotion/SkyboxConfig проходят. НЕ проверено: Gradle-сборка, GLSL-компиляция, игра.
+
 ## 26.2 port from 26.3 (requested mod version 1.4.0)
 - Preserved the 26.2 Blaze3D render-pass implementation; no `com.mojang.renderpearl.*` imports or descriptors are used.
 - Ported 26.3 cloud controls: cloud thickness (0.25..3.0), fade-out style, vanilla cloud-layer enable switch, revised cloud panel layout/defaults, and matching EN/RU labels.

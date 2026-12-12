@@ -1,3 +1,6 @@
+## 26.2: порт обновления 26.3 от 2026-12-12
+- Палитры неба, облака в сумерках, строго Overworld. См. activeContext.md. Не собиралось.
+
 ## 26.2 update to mod 1.4.0 (ported from 26.3, 2026-12-07)
 - Ported cloud thickness, fade-out cloud style, vanilla cloud-layer toggle, updated cloud defaults/UI and localization from 26.3.
 - Ported cloud shader behavior to 26.2 shader filenames and Mojang import syntax: underside density, continuous wall/base alpha, fade-out gradient, thickness, flattened face shading, and underside distance fade.
