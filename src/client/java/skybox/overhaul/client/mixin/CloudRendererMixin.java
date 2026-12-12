@@ -34,9 +34,15 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
     @Unique
     private Identifier skybox$textureOverride;
 
+    /** Every cloud hook of ours works in the Overworld only; other dimensions keep vanilla clouds untouched. */
+    @Unique
+    private static boolean skybox$overworld() {
+        return SkyboxState.isOverworld(Minecraft.getInstance().level);
+    }
+
     @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private int skybox$cloudOpacity(int color) {
-        return CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this)
+        return CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this) || !skybox$overworld()
                 ? color : CloudLighting.applyOpacity(color, SkyboxConfig.cloudOpacity);
     }
 
@@ -44,14 +50,14 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
     // Extra layers are rendered from this method's TAIL, so they already get the shifted clock.
     @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true)
     private long skybox$cloudClock(long gameTime) {
-        if (CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this)) return gameTime;
+        if (CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this) || !skybox$overworld()) return gameTime;
         CloudMotion.seenTick(gameTime);
         return CloudMotion.time(gameTime);
     }
 
     @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, ordinal = 1)
     private float skybox$cloudPartial(float partialTicks) {
-        if (CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this)) return partialTicks;
+        if (CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this) || !skybox$overworld()) return partialTicks;
         CloudMotion.seenPartial(partialTicks);
         return CloudMotion.partial(partialTicks);
     }
@@ -59,7 +65,7 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
     // Vanilla layer height = vanilla bottomY + global offset + its own offset (the extra layers do the same in CloudLayers).
     @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private float skybox$cloudHeight(float bottomY) {
-        if (CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this)) return bottomY;
+        if (CloudLayers.isAdditionalRenderer((CloudRenderer) (Object) this) || !skybox$overworld()) return bottomY;
         return bottomY + SkyboxConfig.globalCloudHeightOffset + SkyboxConfig.vanillaCloudLayerOffset;
     }
 
@@ -111,14 +117,16 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
             float partialTicks,
             CallbackInfo ci
     ) {
-        float sunDirection = SkyboxState.valid ? CloudLighting.packedSunDirection(SkyboxState.sunAngle) : 1.0F;
-        float twilight = SkyboxState.valid
+        // Not the Overworld: neutral values (no tint). The words may hold stale values from an Overworld frame, so always write them.
+        boolean sky = SkyboxState.valid && skybox$overworld();
+        float sunDirection = sky ? CloudLighting.packedSunDirection(SkyboxState.sunAngle) : 1.0F;
+        float twilight = sky
                 ? CloudLighting.twilightStrength(SkyboxState.sunAngle, SkyboxState.rainLevel)
                 : 0.0F;
-        float moonlight = SkyboxState.valid
+        float moonlight = sky
                 ? CloudLighting.moonlightStrength(SkyboxState.sunAngle, SkyboxState.rainLevel)
                 : 0.0F;
-        float lightning = SkyboxState.valid ? SkyboxState.lightningFlash : 0.0F;
+        float lightning = sky ? SkyboxState.lightningFlash : 0.0F;
 
         try (GpuBuffer.MappedView view = RenderSystem.getDevice().createCommandEncoder()
                 .mapBuffer(this.ubo.currentBuffer(), false, true)) {
@@ -140,7 +148,7 @@ public abstract class CloudRendererMixin implements CloudTextureOverride {
             CallbackInfo ci
     ) {
         CloudRenderer self = (CloudRenderer) (Object) this;
-        if (!CloudLayers.isAdditionalRenderer(self)) {
+        if (!CloudLayers.isAdditionalRenderer(self) && skybox$overworld()) {
             long worldGameTime = Minecraft.getInstance().level == null
                     ? gameTime : Minecraft.getInstance().level.getGameTime();
             CloudLayers.renderAdditional(

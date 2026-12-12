@@ -10,19 +10,17 @@ import skybox.overhaul.client.config.SkyboxConfig;
  */
 public final class SkyPalette {
 	private static final float[] S = {1.00F, 0.50F, 0.30F, 0.15F, 0.05F, -0.02F, -0.09F, -0.18F, -0.32F, -1.00F};
-	private static final int[] HORIZON = {0xBFDDFF, 0xCFE3FA, 0xFFDCA0, 0xFFC25A, 0xFF9E2A, 0xFF6A1E, 0xE0455E, 0x9A3A8C, 0x3F3A86, 0x16224C};
-	private static final int[] ZENITH = {0x3F86EE, 0x4F90EE, 0x6B93E0, 0xA874C0, 0xB93A5E, 0x92306A, 0x5A2B7A, 0x2C2468, 0x0E1233, 0x050818};
-
-	// East-facing dawn: pale blue overhead, rose and lavender close to the horizon.
-	// The day and deep-night endpoints intentionally match the normal palette.
-	private static final int[] DAWN_HORIZON = {
-		0xBFDDFF, 0xCFE3FA, 0xDDE9FA, 0xE9D2E8, 0xF1BBD3,
-		0xDCA2C9, 0xAE91C2, 0x7184B5, 0x3F5A91, 0x16224C
-	};
-	private static final int[] DAWN_ZENITH = {
-		0x3F86EE, 0x4F90EE, 0x6D93D9, 0x849BD7, 0x9CA4DF,
-		0x8F93CD, 0x6A75B1, 0x43578F, 0x202F63, 0x050818
-	};
+	// descending s: noon, day, afternoon, golden hour, sunset approach, sun just set, civil end, nautical, astronomical, night
+	// = sun elevation 90, 30, 17, 9, 3, -1, -5, -10, -19, -90 deg.
+	// Real-sky keys (day and night unchanged). Sources: sun-altitude table MedAfkir/omarchy-salat#21 (zenith/horizon at
+	// -18..90 deg), 16-phase twilight table thalida.com sky-gradient, golden-hour ramps (designyourway.net, adrian-dev.fr),
+	// physics: Zagury "The Color of the Sky" (twilight zenith stays blue, pink/red only on the horizon), Lynch antitwilight.
+	// Rule: warm colours live on the HORIZON only; the zenith stays blue -> indigo -> black. Fog = horizon colour.
+	private static final int[] HORIZON   = {0xBFDDFF, 0xCFE3FA, 0xE8D8C0, 0xF8B864, 0xF59A50, 0xE0664A, 0x8E5272, 0x3A3266, 0x232452, 0x16224C};
+	// Dawn: same physics, cleaner air -> cooler: peach -> coral -> dusty pink -> lilac -> blue.
+	private static final int[] DAWN_HORIZON = {0xBFDDFF, 0xCFE3FA, 0xDCE4F0, 0xF6CBA0, 0xF0A078, 0xE08C7C, 0x9A6A8C, 0x453E78, 0x242A58, 0x16224C};
+	private static final int[] ZENITH    = {0x3F86EE, 0x4F90EE, 0x4A82D8, 0x3E68B8, 0x39529C, 0x2F3C88, 0x1F2858, 0x151C46, 0x0A0E2A, 0x050818};
+	private static final int[] DAWN_ZENITH = {0x3F86EE, 0x4F90EE, 0x5A94DC, 0x4F88D2, 0x4468B0, 0x34508F, 0x24336C, 0x182450, 0x0B1030, 0x050818};
 
 	private SkyPalette() {}
 

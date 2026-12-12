@@ -11,15 +11,19 @@ public final class CloudLighting {
         return GlowLayers.sunInWest(sunAngle) ? -1.0F : 1.0F;
     }
 
-    /** Packs sun side and warm-vs-afterglow phase into CloudOffset.w. */
+    /** Share of the evening cloud tint that the morning gets. */
+    private static final float DAWN_STRENGTH = 0.65F;
+
+    /**
+     * Packs sun side and sun phase into CloudOffset.w. Phase 1 = sun at/above 2 deg (beige -> gold), 0 = 12 deg below
+     * (deep blue-violet); the same at dawn and dusk, the cloud vertex shader cools the dawn colours.
+     */
     public static float packedSunDirection(float sunAngle) {
-        float elevation = GlowLayers.sunElevationDeg(sunAngle);
-        float warmth = smoothstep(-12.0F, 2.0F, elevation);
-        if (sunSideX(sunAngle) > 0.0F) warmth *= 0.28F; // dawn stays rose-blue, not amber
+        float warmth = smoothstep(-12.0F, 2.0F, GlowLayers.sunElevationDeg(sunAngle));
         return sunSideX(sunAngle) * (1.0F + warmth * 0.5F);
     }
 
-    /** Warm sunset light and a restrained rosy dawn afterglow. */
+    /** Evening glow is stronger; morning is the same but weaker (DAWN_STRENGTH). */
     public static float twilightStrength(float sunAngle, float rain) {
         float elevation = GlowLayers.sunElevationDeg(sunAngle);
         float gold = GlowLayers.weight(GlowLayers.ALL[0], elevation);
@@ -28,7 +32,7 @@ public final class CloudLighting {
         float violet = GlowLayers.weight(GlowLayers.ALL[3], elevation);
         float strength = Math.max(gold,
                 Math.max(orange * 0.90F, Math.max(pink * 0.84F, violet * 0.96F)));
-        if (sunSideX(sunAngle) > 0.0F) strength *= 0.30F;
+        if (sunSideX(sunAngle) > 0.0F) strength *= DAWN_STRENGTH;
         strength *= 0.94F * (1.0F - clamp01(rain) * 0.78F);
         return clamp01(strength);
     }
@@ -141,6 +145,8 @@ public final class CloudLighting {
         check(Math.round((packed / 256.0F) % 256.0F) == Math.round(0.5F * 255.0F), "moon byte");
         check((int) (packed / 65536.0F) == 255, "lightning byte");
         check(packedSunDirection(sunrise) > 1.0F && packedSunDirection(sunset) < -1.0F, "sun side and warmth packing");
+        check(Math.abs(Math.abs(packedSunDirection(sunrise)) - Math.abs(packedSunDirection(sunset))) < 1e-4F
+                && Math.abs(packedSunDirection(sunset)) > Math.abs(packedSunDirection(sunset + (float) Math.toRadians(8.0))), "same phase at dawn and dusk, falls below the horizon");
         check(twilightStrength(sunset, 1.0F) < twilightStrength(sunset, 0.0F), "rain softens warm light");
         check(stormCap(0.0F, 0.0F) == 1.0F, "clear sky: no cap");
         check(Math.abs(stormCap(1.0F, 0.0F) - 0.62F) < 1e-5F, "rain cap like vanilla");

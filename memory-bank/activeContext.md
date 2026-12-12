@@ -1,3 +1,9 @@
+## 26.1 port of the 26.3 update of 2026-12-12
+- Перенесено из 26.3: реальные палитры неба (`SkyPalette`, только массивы), сумеречное освещение облаков по граням + усиленный цвет/плотность (`rendertype_clouds.vsh`: `ramp5`, `TWILIGHT_DENSITY`), `CloudLighting.packedSunDirection` (одна фаза утром и вечером) + `DAWN_STRENGTH = 0.65`, строго Overworld (`SkyboxState.isOverworld`; гейты в `SkyRendererMixin`, `FogRendererMixin`, `AtmosphericFogEnvironmentMixin`, `CloudRendererMixin`, `AuroraRenderer`).
+- Оставлено 26.1: своя упаковка UBO (байт 28 = знак стороны + фаза, байт 44 = 3 байта twilight/moon/lightning), Blaze3D, имена `rendertype_clouds.*`. Вне Overworld в оба слова пишутся нейтральные значения (1.0 и 0).
+- НЕ переносилось (в 26.1 этого нет, это более ранние обновления 26.2/26.3): толщина облаков, fade-out стиль, плотный низ, переключатель ванильного слоя, BiomeSky.
+- Проверено: самопроверки CloudLighting/SkyPalette/GlowLayers/FogMist/CloudMotion/SkyboxConfig/MeteorShower/DistantStorm проходят. НЕ проверено: Gradle-сборка, GLSL, игра.
+
 # Active Context
 
 ## Latest (ванильный слой облаков двигается global offset + свой слайдер)
