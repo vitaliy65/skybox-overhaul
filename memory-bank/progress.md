@@ -1,3 +1,6 @@
+## 26.1: 1.4.1 (порт палитр неба и дымки из 26.3)
+- SkyPalette/GlowLayers/clouds ramp5/FogMist(+setHeight)/lang. См. activeContext.md. Не собиралось, в игре не проверено.
+
 ## 26.1 -> 1.4.0: паритет с 26.3 (2026-12-12)
 - Облака (толщина, fade-out, ванильный слой), BiomeSky, реальные палитры, сумеречные облака, строго Overworld, конфиг. См. activeContext.md. Не собиралось.
 

@@ -90,6 +90,7 @@ public class SkyRendererMixin {
 			((ClientLevelAccessor) (Object) level).skybox$getSkyFlashTime());
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player != null) {
+			FogMist.setHeight(mc.player.blockPosition().getY());
 			BiomeSky.update(BiomeGroups.of(level.getBiome(mc.player.blockPosition())));
 		}
 		if (state.skybox == Skybox.NONE || state.skybox == Skybox.END) {

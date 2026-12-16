@@ -1,3 +1,9 @@
+## 26.1: версия 1.4.1, порт цветов неба/тумана из 26.3
+- Из 26.3 перенесено ТОЛЬКО цветовое/туманное (API 26.1 не тронут): закатная палитра по референсу `FFCD58 -> FF8A50 -> C9404D -> AA5A7F -> 694A7A -> 3F2C59`.
+- `SkyPalette`: массивы HORIZON / DAWN_HORIZON / ZENITH / DAWN_ZENITH + комментарий (логика выборки 26.1 осталась своя). `GlowLayers`: новые цвета слоёв. `rendertype_clouds.vsh`: `litColor/shadeColor/underColor` в ramp5.
+- `FogMist`: вечерняя/ночная дымка `NIGHT_SHARE = 0.45` от утреннего пика + `setHeight(y)` (гуще в низинах, реже в горах и под землёй). Вызов `FogMist.setHeight(playerY)` добавлен в `SkyRendererMixin.skybox$zenith` (рядом с `BiomeSky.update`). Lang: секция mist = "Atmospheric haze" / "Атмосферная дымка".
+- Проверено: javac + самопроверки SkyPalette/GlowLayers/FogMist. НЕ проверено: Gradle-сборка, GLSL-компиляция, игра.
+
 ## 26.1 brought to feature parity with 26.3 (as of 2026-12-12), version 1.4.0
 - Перенесено из 26.3 (через уже портированную 26.2): облака (толщина, fade-out, плотный низ, переключатель ванильного слоя, storm-слои следуют смещению ванильного), BiomeSky/BiomeGroups + хуки в `SkyPalette.fog/sky` и `SkyRendererMixin`, конфиг и экран (`SkyboxConfig`, `SkyboxConfigScreen`, lang en/ru), `CloudLighting` (две UBO-слова: байт 28 свет, байт 44 форма), шейдеры `rendertype_clouds.vsh/fsh` целиком (реальные палитры, сумеречное освещение по граням, `vertexSolid`), реальные палитры неба, строго Overworld (`SkyboxState.isOverworld`).
 - Оставлено 26.1: пакеты (`SkyboxState` и `SkyboxPipelines` в корне, `NightSky` в `sky/`), render-слой (`SkyboxPipelines`, `AuroraRenderer`, `HorizonHaze`, `TwilightGlow`, `NightSky`), `SkyboxOverhaulClient` (`ResourceManagerHelper`, `LevelRenderEvents`), `mapBuffer` через command encoder в `CloudRendererMixin`, `TextureManager/AtlasManager` в init `SkyRendererMixin`, `setScreen`. В `SkyPalette` сохранены собственные 26.1-правки (`dawnStrength`, плавный вечерний сдвиг s).
