@@ -14,13 +14,13 @@ public final class SkyPalette {
 	// Real-sky keys (day and night unchanged). Sources: sun-altitude table MedAfkir/omarchy-salat#21 (zenith/horizon at
 	// -18..90 deg), 16-phase twilight table thalida.com sky-gradient, golden-hour ramps (designyourway.net, adrian-dev.fr),
 	// physics: Zagury "The Color of the Sky" (twilight zenith stays blue, pink/red only on the horizon), Lynch antitwilight.
-	// Rule: warm colours live on the HORIZON only; the zenith stays blue -> indigo -> black. Fog = horizon colour.
+	// Twilight hues follow the reference sunset: FFCD58 -> FF8A50 -> C9404D -> AA5A7F -> 694A7A -> 3F2C59 (horizon to zenith).
 	private static final float[] S       = {1.00F,    0.50F,    0.30F,    0.15F,    0.05F,    -0.02F,   -0.09F,   -0.18F,   -0.32F,   -1.00F};
-	private static final int[] HORIZON   = {0xBFDDFF, 0xCFE3FA, 0xE8D8C0, 0xF8B864, 0xF59A50, 0xE0664A, 0x8E5272, 0x3A3266, 0x232452, 0x16224C};
+	private static final int[] HORIZON   = {0xBFDDFF, 0xCFE3FA, 0xEAD6C0, 0xFFCD58, 0xFFA452, 0xF4785A, 0xAA5A7F, 0x54406E, 0x262050, 0x16224C};
 	// Dawn: same physics, cleaner air -> cooler: peach -> coral -> dusty pink -> lilac -> blue.
-	private static final int[] DAWN_HORIZON = {0xBFDDFF, 0xCFE3FA, 0xDCE4F0, 0xF6CBA0, 0xF0A078, 0xE08C7C, 0x9A6A8C, 0x453E78, 0x242A58, 0x16224C};
-	private static final int[] ZENITH    = {0x3F86EE, 0x4F90EE, 0x4A82D8, 0x3E68B8, 0x39529C, 0x2F3C88, 0x1F2858, 0x151C46, 0x0A0E2A, 0x050818};
-	private static final int[] DAWN_ZENITH = {0x3F86EE, 0x4F90EE, 0x5A94DC, 0x4F88D2, 0x4468B0, 0x34508F, 0x24336C, 0x182450, 0x0B1030, 0x050818};
+	private static final int[] DAWN_HORIZON = {0xBFDDFF, 0xCFE3FA, 0xDCE4F0, 0xFFD890, 0xFFAB6A, 0xEE8070, 0xAA5A7F, 0x57508E, 0x262254, 0x16224C};
+	private static final int[] ZENITH    = {0x3F86EE, 0x4F90EE, 0x4C80D4, 0x4A66AC, 0x55508E, 0x4C3A70, 0x3F2C59, 0x2A1F4C, 0x0E0C2C, 0x050818};
+	private static final int[] DAWN_ZENITH = {0x3F86EE, 0x4F90EE, 0x5A94DC, 0x5A84CA, 0x6470B4, 0x5C5BA5, 0x46386E, 0x241F50, 0x0C0D2E, 0x050818};
 
 	private SkyPalette() {}
 

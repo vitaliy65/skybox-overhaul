@@ -3,14 +3,18 @@ package skybox.overhaul.client.sky;
 import skybox.overhaul.client.config.SkyboxConfig;
 
 /**
- * How misty the terrain fog should be right now, 0..1: early morning (peaks at sunrise, gone by ~45 degrees sun height)
- * and after rain (wetness held at the peak, then fades over a few minutes). FogRendererMixin turns it into a longer fog ramp.
+ * How misty the terrain fog should be right now, 0..1: early morning (peaks at sunrise, gone by ~45 degrees sun height),
+ * a lighter haze through evening and night, thicker in lowlands, and after rain (wetness held at the peak, then fades over a few minutes). FogRendererMixin turns it into a longer fog ramp.
  * Pure Java: java -ea skybox.overhaul.client.sky.FogMist
  */
 public final class FogMist {
 	/** Ticks (5 min) for a fully wet ground to dry out. */
 	private static final long DRY_TICKS = 6000L;
 
+	/** Evening / night haze as a share of the sunrise peak. */
+	private static final float NIGHT_SHARE = 0.45F;
+
+	private static float altitude = 1.0F;
 	private static float wet;
 	private static long last = Long.MIN_VALUE;
 	private static float current;
@@ -26,6 +30,11 @@ public final class FogMist {
 		return smoothstep(-25.0F, -8.0F, elevation) * (1.0F - smoothstep(12.0F, 45.0F, elevation));
 	}
 
+	/** Lowlands hold mist: full around sea level, thinner on mountains, almost none deep underground. */
+	public static void setHeight(int y) {
+		altitude = smoothstep(20.0F, 55.0F, y) * (1.0F - 0.65F * smoothstep(75.0F, 160.0F, y));
+	}
+
 	/** Call once per frame with the world clock; returns (and remembers) the strength after the user setting. */
 	public static float strength(float sunAngleRad, long gameTime, float rainLevel) {
 		float rain = clamp(rainLevel, 0.0F, 1.0F);
@@ -36,7 +45,10 @@ public final class FogMist {
 		}
 		last = gameTime;
 		float afterRain = SkyboxConfig.morningFogAfterRain ? Math.max(0.0F, wet - rain) : 0.0F; // during rain vanilla fog is enough
-		current = clamp(Math.max(dawn(sunAngleRad), afterRain), 0.0F, 1.0F) * SkyboxConfig.morningFog;
+		float elevation = (float) Math.toDegrees(Math.asin(clamp((float) Math.cos(sunAngleRad), -1.0F, 1.0F)));
+		float night = NIGHT_SHARE * (1.0F - smoothstep(-6.0F, 18.0F, elevation));
+		float timed = Math.max(dawn(sunAngleRad), night) * altitude;
+		current = clamp(Math.max(timed, afterRain), 0.0F, 1.0F) * SkyboxConfig.morningFog;
 		return current;
 	}
 
@@ -98,6 +110,12 @@ public final class FogMist {
 		SkyboxConfig.morningFogAfterRain = true;
 		SkyboxConfig.morningFog = 0.0F;
 		check(strength(sunrise, 5000L, 0.0F) == 0.0F, "strength 0 = off");
+		SkyboxConfig.morningFog = 1.0F;
+		clear(); // no leftover wetness
+		check(Math.abs(strength(sunset + 1.0F, 5001L, 0.0F) - NIGHT_SHARE) < 1e-3F, "night haze");
+		setHeight(200);
+		check(strength(sunrise, 5001L, 0.0F) < 0.4F, "thinner on mountains");
+		setHeight(63);
 		SkyboxConfig.morningFog = 0.5F;
 		check(Math.abs(strength(sunrise, 5001L, 0.0F) - 0.5F) < 1e-3F, "scaled by the setting");
 		check(strength(sunrise, 100L, 0.0F) >= 0.0F, "time going backwards is fine");

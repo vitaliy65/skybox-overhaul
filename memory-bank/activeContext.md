@@ -1,3 +1,9 @@
+## 26.2: версия 1.4.1, порт цветов неба/тумана из 26.3
+- Из 26.3 перенесено ТОЛЬКО цветовое/туманное (API 26.2 не тронут): закатная палитра по референсу `FFCD58 -> FF8A50 -> C9404D -> AA5A7F -> 694A7A -> 3F2C59`.
+- `SkyPalette`: массивы HORIZON / DAWN_HORIZON / ZENITH / DAWN_ZENITH + комментарий (логика выборки 26.2 осталась своя). `GlowLayers`: новые цвета слоёв. `rendertype_clouds.vsh`: `litColor/shadeColor/underColor` в ramp5.
+- `FogMist`: вечерняя/ночная дымка `NIGHT_SHARE = 0.45` от утреннего пика + `setHeight(y)` (гуще в низинах, реже в горах и под землёй). Вызов `FogMist.setHeight(playerY)` добавлен в `SkyRendererMixin.skybox$zenith` (рядом с `BiomeSky.update`). Lang: секция mist = "Atmospheric haze" / "Атмосферная дымка".
+- Проверено: javac + самопроверки SkyPalette/GlowLayers/FogMist. НЕ проверено: Gradle-сборка, GLSL-компиляция, игра.
+
 ## 26.2 port of the 26.3 update of 2026-12-12
 - Перенесено из 26.3: реальные палитры неба (`SkyPalette`), сумеречное освещение облаков по граням + усиленный цвет/плотность в сумерках (`rendertype_clouds.vsh`: `ramp5`, `TWILIGHT_DENSITY`), `CloudLighting.sunWarmth/DAWN_STRENGTH`, строго Overworld (`SkyboxState.isOverworld`; гейты в `SkyRendererMixin`, `FogRendererMixin`, `AtmosphericFogEnvironmentMixin`, `CloudRendererMixin`, `AuroraRenderer`).
 - Оставлено 26.2: Blaze3D, имена `rendertype_clouds.*`, `#moj_import`, два слова UBO (байт 28 свет, байт 44 форма), fog `getBaseColor` возвращает ARGB int. Вне Overworld оба слова UBO пишутся нулём.

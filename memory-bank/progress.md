@@ -1,3 +1,6 @@
+## 26.2: 1.4.1 (порт палитр неба и дымки из 26.3)
+- SkyPalette/GlowLayers/clouds ramp5/FogMist(+setHeight)/lang. См. activeContext.md. Не собиралось, в игре не проверено.
+
 ## 26.2: порт обновления 26.3 от 2026-12-12
 - Палитры неба, облака в сумерках, строго Overworld. См. activeContext.md. Не собиралось.
 

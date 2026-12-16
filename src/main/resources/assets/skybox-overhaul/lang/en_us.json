@@ -33,7 +33,7 @@
   "skybox-overhaul.config.page.sky": "< Sky",
   "skybox-overhaul.config.section.meteors": "Meteor showers",
   "skybox-overhaul.config.section.weather": "Far storms",
-  "skybox-overhaul.config.section.mist": "Morning fog",
+  "skybox-overhaul.config.section.mist": "Atmospheric haze",
   "skybox-overhaul.config.meteors": "Meteor showers",
   "skybox-overhaul.config.meteor-days": "Every %s days",
   "skybox-overhaul.config.meteor-intensity": "Intensity: %s",
