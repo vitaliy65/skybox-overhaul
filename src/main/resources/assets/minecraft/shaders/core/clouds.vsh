@@ -145,9 +145,9 @@ void main() {
     float glow = smoothstep(0.20, 0.95, sunAlignment) * horizonInfluence;
     float lit = clamp((direction == 1 ? 0.85 : smoothstep(-0.6, 1.0, toward)) + 0.45 * glow, 0.0, 1.0);
 
-    vec3 litColor = ramp5(vec3(1.00, 0.90, 0.74), vec3(1.00, 0.74, 0.42), vec3(1.00, 0.52, 0.42), vec3(0.86, 0.46, 0.64), vec3(0.62, 0.46, 0.80), phase);
-    vec3 shadeColor = ramp5(vec3(0.84, 0.70, 0.62), vec3(0.78, 0.52, 0.50), vec3(0.58, 0.36, 0.56), vec3(0.38, 0.30, 0.64), vec3(0.24, 0.26, 0.58), phase);
-    vec3 underColor = ramp5(vec3(0.80, 0.72, 0.66), vec3(0.66, 0.44, 0.42), vec3(0.46, 0.27, 0.44), vec3(0.30, 0.19, 0.46), vec3(0.17, 0.12, 0.36), phase);
+    vec3 litColor = ramp5(vec3(1.00, 0.90, 0.70), vec3(1.00, 0.76, 0.40), vec3(1.00, 0.52, 0.34), vec3(0.90, 0.36, 0.46), vec3(0.67, 0.36, 0.55), phase);
+    vec3 shadeColor = ramp5(vec3(0.84, 0.69, 0.61), vec3(0.80, 0.50, 0.45), vec3(0.66, 0.32, 0.45), vec3(0.45, 0.28, 0.50), vec3(0.29, 0.22, 0.45), phase);
+    vec3 underColor = ramp5(vec3(0.84, 0.71, 0.62), vec3(0.94, 0.54, 0.34), vec3(0.82, 0.28, 0.32), vec3(0.48, 0.23, 0.43), vec3(0.24, 0.15, 0.35), phase);
     litColor = mix(litColor, vec3(0.92, 0.62, 0.74), 0.25 * dawn); // dawn: cooler, pinker
 
     vec3 faceColor = mix(shadeColor, litColor, lit);

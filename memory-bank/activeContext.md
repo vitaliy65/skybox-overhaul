@@ -1,5 +1,10 @@
 # Active Context
 
+## Latest (закатная палитра по референсу + дымка)
+- SkyPalette, GlowLayers, ramp5 в clouds.vsh: FFCD58 -> FF8A50 -> C9404D -> AA5A7F -> 694A7A -> 3F2C59. Зенит в сумерках теперь сливовый.
+- FogMist: вечер/ночь = NIGHT_SHARE 0.45 от утреннего пика; setHeight(y): гуще в низинах, реже в горах и под землёй.
+- Самопроверки Java OK. Сборка и игра не проверены.
+
 ## Latest (строго только Overworld: End/Nether/кастомные измерения полностью ванильные)
 - `SkyboxState.isSkyDimension` (`hasSkyLight`) заменён на `SkyboxState.isOverworld(level)` = `level.dimension() == Level.OVERWORLD`. Кастомные измерения с sky light больше НЕ считаются Overworld.
 - Закрыты ещё облачные хуки `CloudRendererMixin`: высота (`skybox$cloudHeight`), скорость (`skybox$cloudSpeed`, `skybox$cloudPartialTickSpeed`), альфа/форма/освещение (`writeCloudLighting`: вне Overworld пишет `0.0F` в слово 28 UBO, чтобы не осталось значение от прошлого кадра, и не трогает альфу), доп. слои (`renderAdditionalLayers`, `drawAdditionalLayers`, `...Oit`). Хелпер `skybox$overworld()`.

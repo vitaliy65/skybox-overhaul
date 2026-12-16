@@ -116,6 +116,7 @@ public class SkyRendererMixin {
 		SkyboxState.lightningFlash = CloudLighting.lightningStrength(
 				((ClientLevelAccessor) (Object) level).skybox$getSkyFlashTime());
 		if (mc.player != null) {
+			FogMist.setHeight(mc.player.blockPosition().getY());
 			BiomeSky.update(BiomeGroups.of(level.getBiome(mc.player.blockPosition())));
 		}
 		skybox$zenith = SkyPalette.sky(vanilla, sunAngle, rain);

@@ -20,19 +20,19 @@ public final class GlowLayers {
 	public static final Layer[] ALL = {
 		// gold core, hugging the sun: hot yellow-orange
 		new Layer(40, false, new float[]{-10, 1, 16},
-			new float[]{-10, -1, 3, 10, 24}, new int[]{0xFFD040, 0xFFC030, 0xFFC838, 0xFFB030, 0xFF9A30}, new float[]{0, 0.95F, 0.85F, 0.55F, 0}),
+			new float[]{-10, -1, 3, 10, 24}, new int[]{0xFFD864, 0xFFCD58, 0xFFCD58, 0xFFB054, 0xFF9A50}, new float[]{0, 0.95F, 0.85F, 0.55F, 0}),
 		// deep orange wash, wider and taller
 		new Layer(80, false, new float[]{-11, -1, 11},
-			new float[]{-10, 0, 8, 18, 38}, new int[]{0xFF6A00, 0xFF6A00, 0xFF5E10, 0xFF5028, 0xF03C48}, new float[]{0, 0.90F, 0.78F, 0.60F, 0}),
+			new float[]{-10, 0, 8, 18, 38}, new int[]{0xFF8A50, 0xFF8A50, 0xF9744C, 0xE4584C, 0xC9404D}, new float[]{0, 0.90F, 0.78F, 0.60F, 0}),
 		// crimson -> magenta, climbs high
 		new Layer(115, false, new float[]{-15, -5, 3},
-			new float[]{-5, 2, 12, 26, 45}, new int[]{0xE0305E, 0xE0305E, 0xD02A70, 0xA82A82, 0x80309A}, new float[]{0, 0.55F, 0.80F, 0.55F, 0}),
+			new float[]{-5, 2, 12, 26, 45}, new int[]{0xC9404D, 0xC9404D, 0xC04868, 0xAA5A7F, 0x80528C}, new float[]{0, 0.55F, 0.80F, 0.55F, 0}),
 		// violet dome, almost all around the sky
 		new Layer(150, false, new float[]{-19, -9, -1},
-			new float[]{0, 15, 32, 52, 70}, new int[]{0x7A3CB8, 0x7A3CB8, 0x6840B8, 0x4C44B0, 0x3C46AC}, new float[]{0, 0.40F, 0.60F, 0.35F, 0}),
+			new float[]{0, 15, 32, 52, 70}, new int[]{0x80528C, 0x80528C, 0x694A7A, 0x503870, 0x3F2C59}, new float[]{0, 0.40F, 0.60F, 0.35F, 0}),
 		// Belt of Venus: blue earth-shadow below, pink band above, centred opposite the sun
 		new Layer(75, true, new float[]{-12, -5, 1},
-			new float[]{-4, 0, 4, 9, 16, 26}, new int[]{0x4A5A98, 0x4A5A98, 0x7A6AA8, 0xF0A0BC, 0xF4A8C0, 0xF0A0BC}, new float[]{0, 0.55F, 0.55F, 0.55F, 0.30F, 0}),
+			new float[]{-4, 0, 4, 9, 16, 26}, new int[]{0x4F4D8E, 0x4F4D8E, 0x8A68A0, 0xD894B8, 0xD8A0C8, 0xAA85C0}, new float[]{0, 0.55F, 0.55F, 0.55F, 0.30F, 0}),
 	};
 
 	private GlowLayers() {}
