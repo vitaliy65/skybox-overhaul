@@ -27,7 +27,7 @@ and are saved to `config/skybox-overhaul.properties` when the screen closes.
 - **Hide vanilla sunset fan**: off brings vanilla's own sunset fan back on top of ours.
 - **Aurora grid cell**: horizontal X/Z spacing of the aurora grid, in blocks (default 3).
 - **Aurora pillar height**: nominal height of the vertical prisms in blocks; each cell varies slightly around it.
-- **Rain & snow fog**: strength (0..100%) and visibility distance (32..512 blocks); only active outdoors where the current biome receives rain or snow. Rain/snow palette and fog visibility ease between biomes over 2.5 seconds.
+- **Rain & snow fog**: strength (0..100%) and visibility distance (32..512 blocks); only active outdoors where the current biome receives rain or snow. Rain/snow palette and fog visibility ease between biomes over 2.5 seconds. A depth-based post effect applies the same atmospheric colour to terrain and sky rays, with sky fog fading from the world horizon toward the zenith.
 
 Mod Menu versions: Minecraft 26.1 -> 18.0.2, 26.2 -> 20.0.3, 26.3 -> 21.0.0 (`modmenu_version` in `gradle.properties`).
 
@@ -42,8 +42,8 @@ The aurora is generated on a world-aligned X/Z grid. Each occupied cell contains
   window), and keyframes `elev`/`rgb`/`alpha` (how high it reaches and its colours).
   Make the sunset reach further: raise the last `elev` values or the `sigma` of a layer.
 - `NightSky`: `BUCKETS`, `STARS`.
-- `HorizonHaze`: `9.0` = clear-weather haze height at the horizon (degrees), `1.4` = softness.
-- `PrecipitationFog`: rain/snow response, terrain fog tint, per-channel horizon-to-zenith colour curves, and the 50-tick smoothstep transition shared by terrain fog, fog distance and sky dome. Snow and rain use separate curves.
+- `HorizonHaze`: `9.0` = clear-weather haze height at the horizon (degrees), `1.4` = softness. Precipitation sky fog is handled by the depth-based post effect, not a separate dome.
+- `PrecipitationFog`: rain/snow response, terrain fog tint, 50-tick smooth transition, and the shared sky-ray fog falloff used to keep the horizon continuous.
 
 Self-checks (no Minecraft needed): compile `SkyPalette`, `GlowLayers`, `SkyboxConfig`, `PrecipitationFog` with `javac` and run each with `java -ea`.
 

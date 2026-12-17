@@ -1,3 +1,22 @@
+# Patch 05 production cleanup (2026-12-17)
+- User confirmed diagnostic modes 1/2/3 produce their expected visual output. Diagnostic slider, shader branches, `DebugParams`, diagnostic-only camera fields, and per-frame diagnostic logger were removed before Patch 06.
+- Production `AtmosphereData` is 160 bytes in std140 order: `InverseProjection` (64), `FogColor` (16), `FogParams` (16), `InverseViewRotation` (64).
+- Dynamic uniform upload remains `UNIFORM | MAP_WRITE` via `CommandEncoder.mapBuffer`; matrix writes use indexed `Matrix4f.get(offset, buffer)` and explicitly advance `ByteBuffer.position()` by 64 bytes.
+- Atmospheric post-chain errors are logged once until a successful frame is added; expected inactive states return without diagnostic logging. Precipitation fog still uses the normal strength/dimension/sky validity gates.
+- User runtime logs confirmed modes 0/1/2/3, `uniformMapWrite=true`, depth texture availability, and no `post_chain_add_failed` after the matrix-offset correction. No claim of Gradle build or automated GLSL compilation.
+
+# Diagnostic patches (historical, removed from production)
+- Temporary diagnostic modes were used to validate pass execution, depth visualization, and fog-mask visualization. They are intentionally absent from the production code and config after this cleanup.
+- The 176-byte diagnostic UBO and debug shader branches have been removed; only the 160-byte production atmospheric block remains.
+
+# Patch 04 — depth-based precipitation fog (2026-12-17)
+- Добавлен отдельный Minecraft 26.1 post-effect `skybox-overhaul:precipitation_fog`, подключённый через `PostChain.addToFrame()` к тому же `FrameGraphBuilder`, до `frame.execute()`. Первый pass читает main color + main depth, пишет во временный `swap`; второй возвращает результат в `minecraft:main`.
+- `AtmosphericFogRenderer` каждый кадр обновляет UBO `AtmosphereData` (inverse projection, фактический `SkyboxState.FOG`, сила и дальность). JSON-uniform buffer заменяется writable UBO через accessor к `PostPass.customUniforms`; это необходимо, потому что JSON-значения post-effect статичны после загрузки. Depth unprojection учитывает `GpuDevice.isZZeroToOne()`.
+- `FogRendererMixin` после финального `PUTFIELD FogData.renderDistanceEnd` (после vanilla assignment) обновляет актуальное состояние камеры и выключает оба vanilla geometry-fog диапазона только при открытых осадках Overworld. Это предотвращает двойное применение vanilla distance fog и передаёт одинаковые значения terrain renderers/Sodium до копирования `FogData`. Вода/лава не затрагиваются.
+- Из `HorizonHaze` убраны старые плоские rain/snow precipitation domes: осадочный fog для геометрии теперь рассчитывается по depth; общий sky gradient/horizon haze и storm flash сохранены. `PrecipitationFog` очищен от мёртвого `shadeColor`, ссылавшегося на удалённые константы.
+- Ограничение первого этапа: depth-pass обрабатывает пиксели с геометрией; clear-depth пиксели не меняются. Небесный луч и согласованный атмосферный слой над горизонтом запланированы на Patch 05. Прозрачные объекты, не пишущие depth, могут использовать глубину ближайшей непрозрачной поверхности.
+- Проверено: `javac -Xlint:all` + `java -ea PrecipitationFog`; JSON mixin/post-effect; структура 2-pass, sampler depth, порядок main→swap→main и размер std140 UBO (96 bytes); `git diff --check`. Gradle не запускался: в окружении только JDK 21, проект требует Java 25. Minecraft/GLSL/Sodium runtime не проверялись.
+
 # Patch 03 — плавный переход дождь <-> снег (2026-12-17)
 - Устранено мгновенное переключение `snowing` и `precipitationLevel` на границе биомов. `SkyboxState.updatePrecipitation()` использует общий `PrecipitationFog.Transition` на render thread; два канала плавно меняются отдельно: видимость осадочного слоя и snow blend.
 - Время перехода — 50 игровых тиков (2.5 с), smoothstep с easing in/out. Новая цель стартует от текущего значения, поэтому реверс перехода не делает скачок. Субтиковый шум `partialTicks` между fog/sky hooks зажимается, а не вызывает reset.
@@ -115,3 +134,16 @@ v1.2.0: конфиг через Mod Menu (`SkyboxConfig` + `SkyboxConfigScreen`)
 
 ## Learnings & Insights
 Полоса зависит от дальности прорисовки, а не от skyEnd. Превью неба удобно считать в Python (формулы те же, что в `GlowLayers`) и смотреть картинкой перед правкой Java.
+
+
+## 26.1: Patch 05 — sky-ray fog
+- `AtmosphericFogRenderer` обновляет 160-byte `AtmosphereData`: `InverseProjection`, `FogColor`, `FogParams`, `InverseViewRotation`. Последний вычисляется из `CameraRenderState.viewRotationMatrix` на render thread.
+- `atmospheric_fog.fsh` обрабатывает как geometry depth, так и clear-depth sky. Для неба world ray восстанавливается через inverse projection + inverse view rotation; `exp(-max(worldRay.y, 0) * SKY_RAY_FALLOFF)` даёт мягкий атмосферный градиент от горизонта к зениту. На мировом горизонте коэффициент совпадает с max terrain fog.
+- `PrecipitationFog.SKY_RAY_FALLOFF = 7.5` передаётся в `FogParams.w` и покрыт self-check'ом. Patch 05 изменяет только существующий post-pass, не добавляет отдельные framebuffer/pass/mixin.
+- Не проверено: реальный shader compile, Gradle, игра, Sodium; визуально проверить отсутствие seam при разных pitch/FOV.
+
+# Diagnostic uniform serialization correction (2026-12-17)
+- `latest(4).log` identified `AtmosphereData wrote 48 bytes; expected 176` from `AtmosphericFogRenderer.updateUniform`, causing `PostChain.addToFrame` to abort before adding any passes. This explains why all debug modes produced no visible change.
+- Root cause: JOML `Matrix4f.get(ByteBuffer)` writes at the buffer's current position but deliberately does **not** advance `ByteBuffer.position()`. Two mat4 writes therefore did not contribute to the writer's position and overwrote earlier fields. The three vec4 writes alone advanced it to 48 bytes.
+- Added `putMatrix(ByteBuffer, Matrix4f)` using `matrix.get(offset, data)` and explicitly advancing by 16 floats / 64 bytes. This keeps the std140 order and yields 176 bytes (64 + 16 + 16 + 16 + 64).
+- Runtime retest required. No claim of successful Minecraft rendering until the user confirms the debug image; Gradle/GLSL/Minecraft runtime not executed here.

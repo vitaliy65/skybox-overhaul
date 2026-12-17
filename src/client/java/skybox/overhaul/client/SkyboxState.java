@@ -49,8 +49,9 @@ public final class SkyboxState {
 		rainLevel = level.getRainLevel(partialTicks);
 		BlockPos pos = camera.blockPosition();
 		Biome.Precipitation type = level.getBiome(pos).value().getPrecipitationAt(pos, level.getSeaLevel());
-		boolean exposed = camera.getFluidInCamera() == FogType.NONE
-			&& PrecipitationFog.isActive(type != Biome.Precipitation.NONE, level.getBrightness(LightLayer.SKY, pos));
+		int skyLight = level.getBrightness(LightLayer.SKY, pos);
+		boolean submerged = camera.getFluidInCamera() != FogType.NONE;
+		boolean exposed = !submerged && PrecipitationFog.isActive(type != Biome.Precipitation.NONE, skyLight);
 		PRECIPITATION_TRANSITION.update(exposed, type == Biome.Precipitation.SNOW, level.getGameTime() + partialTicks);
 
 		precipitationVisibility = PRECIPITATION_TRANSITION.visibility();

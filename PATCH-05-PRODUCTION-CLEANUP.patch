@@ -1,0 +1,523 @@
+diff --git a/memory-bank/activeContext.md b/memory-bank/activeContext.md
+index edbef1d..86a40a5 100644
+--- a/memory-bank/activeContext.md
++++ b/memory-bank/activeContext.md
+@@ -1,15 +1,13 @@
+-# Diagnostic uniform-upload correction after Patch 05 (2026-12-17)
+-- The user reported that debug modes 1/2/3 produced no visible change, although logs showed `pass_added` and `debug=1/2/3`. The Java renderer was adding the chain, but visual output was not proven.
+-- Root-cause correction: `AtmosphericFogRenderer` no longer creates `UNIFORM | COPY_DST` and calls `writeToBuffer`. It now uses the established dynamic `PostPass.customUniforms` pattern: replace the JSON-created read-only block with `UNIFORM | MAP_WRITE`, then write every frame through `CommandEncoder.mapBuffer(..., false, true)`.
+-- `AtmosphereData` remains 176 bytes in this exact std140 order: InverseProjection, FogColor, FogParams, DebugParams, InverseViewRotation. A runtime size assertion guards layout drift; diagnostics log the `MAP_WRITE` capability.
+-- This follows the working Minecraft 26.1 custom-post-uniform pattern: replace the JSON-created read-only buffer with a mapped uniform buffer and write before `PostChain.addToFrame`. It addresses the parameter-upload path for debug modes and live fog inputs, but does not yet prove the pass is visibly composited; user runtime test is still required. Gradle/GLSL/Minecraft runtime were not run here.
+-
+-# Diagnostic patch after Patch 05 — atmospheric fog probes (2026-12-17)
+-- Добавлена настройка `precipitationFogDebugMode` (0..3, default 0) на странице Weather: 0 = обычный рендер, 1 = сплошной magenta (доказывает выполнение post-pass), 2 = grayscale linear-depth (ближние поверхности тёмные, дальние/sky светлые), 3 = grayscale fog mask (белое = туман).
+-- `AtmosphericFogRenderer` в диагностических режимах добавляет post-chain даже при нулевой погодной силе/`SkyboxState.valid == false`; normal mode сохраняет прежние early-return. При каждом результате/смене состояния и затем раз в ~120 frame calls в лог пишет: valid, biome precipitation, sky light, submerged/exposed, rainLevel, visibility, snowBlend, computed strength, FogColor, chain/pass count, uniform presence/size, main target size и depth attachment. Ошибки загрузки/добавления цепочки логируются со stack trace.
+-- `SkyboxState` сохраняет точные inputs определения осадков (тип биомной осадки, sky light, fluid state и exposed result), чтобы отличить нулевую силу из-за погоды/биома от проблемы post-processing.
+-- Первый pass UBO расширен с 160 до 176 байт: добавлен `DebugParams` vec4 в JSON и GLSL в совпадающем std140 порядке. Runtime-режим отображается шейдером без изменения основного fog алгоритма.
+-- Проверено локально: `SkyboxConfig` self-check, `PrecipitationFog` self-check, JSON конфигурации эффекта и локализаций, ожидаемый std140 размер (176 bytes). Не проверено: Gradle/Java 25 build, GLSL compiler, Minecraft runtime. Цель диагностики — тест пользователем: пройти режимы 1→2→3→0 и прислать `latest.log` + depth/fog-mask screenshot.
++# Patch 05 production cleanup (2026-12-17)
++- User confirmed diagnostic modes 1/2/3 produce their expected visual output. Diagnostic slider, shader branches, `DebugParams`, diagnostic-only camera fields, and per-frame diagnostic logger were removed before Patch 06.
++- Production `AtmosphereData` is 160 bytes in std140 order: `InverseProjection` (64), `FogColor` (16), `FogParams` (16), `InverseViewRotation` (64).
++- Dynamic uniform upload remains `UNIFORM | MAP_WRITE` via `CommandEncoder.mapBuffer`; matrix writes use indexed `Matrix4f.get(offset, buffer)` and explicitly advance `ByteBuffer.position()` by 64 bytes.
++- Atmospheric post-chain errors are logged once until a successful frame is added; expected inactive states return without diagnostic logging. Precipitation fog still uses the normal strength/dimension/sky validity gates.
++- User runtime logs confirmed modes 0/1/2/3, `uniformMapWrite=true`, depth texture availability, and no `post_chain_add_failed` after the matrix-offset correction. No claim of Gradle build or automated GLSL compilation.
++
++# Diagnostic patches (historical, removed from production)
++- Temporary diagnostic modes were used to validate pass execution, depth visualization, and fog-mask visualization. They are intentionally absent from the production code and config after this cleanup.
++- The 176-byte diagnostic UBO and debug shader branches have been removed; only the 160-byte production atmospheric block remains.
+ 
+ # Patch 04 — depth-based precipitation fog (2026-12-17)
+ - Добавлен отдельный Minecraft 26.1 post-effect `skybox-overhaul:precipitation_fog`, подключённый через `PostChain.addToFrame()` к тому же `FrameGraphBuilder`, до `frame.execute()`. Первый pass читает main color + main depth, пишет во временный `swap`; второй возвращает результат в `minecraft:main`.
+diff --git a/memory-bank/progress.md b/memory-bank/progress.md
+index 197aefc..04969b6 100644
+--- a/memory-bank/progress.md
++++ b/memory-bank/progress.md
+@@ -1,3 +1,8 @@
++## 2026-12-17 — Patch 05 production cleanup
++- User confirmed all temporary fog debug modes visibly worked after the mapped-UBO and matrix-offset fixes. Removed the debug slider/config property, shader debug branches/uniform, diagnostic logger/class, diagnostic-only camera state, and diagnostic localization strings.
++- Restored the production UBO to 160 bytes and retained the working `MAP_WRITE` upload and explicit matrix-buffer position handling. Kept only one-time error logging for post-chain failures.
++- Runtime verification is based on the user's `latest(5).log`: modes 0/1/2/3 were observed with `uniformMapWrite=true`; no `post_chain_add_failed` entries. Gradle/GLSL compilation not run here.
++
+ ## 26.1: Diagnostic uniform-upload correction (2026-12-17)
+ - Логи подтвердили `debug=1`, `2`, `3`, `pass_added`, активный depth и UBO 176 bytes, но пользователь сообщил, что изображение не меняется.
+ - Исправлен путь обновления custom uniform: динамический блок создаётся с `GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE` и записывается через `CommandEncoder.mapBuffer`, вместо прежнего `USAGE_COPY_DST` + `writeToBuffer`. Это соответствует используемому в Minecraft 26.1 паттерну динамических uniform для `PostPass.customUniforms`.
+diff --git a/memory-bank/systemPatterns.md b/memory-bank/systemPatterns.md
+index d0a9d9f..fd5f2da 100644
+--- a/memory-bank/systemPatterns.md
++++ b/memory-bank/systemPatterns.md
+@@ -1,9 +1,7 @@
+-## Diagnostic pattern — precipitation post-effect
+-- `SkyboxConfig.precipitationFogDebugMode`: 0 = normal; 1 = full-screen magenta to prove post-pass execution; 2 = normalized reconstructed depth grayscale; 3 = computed fog-mask grayscale.
+-- `AtmosphericFogDiagnostics` logs only on status change and every ~120 calls to avoid per-frame spam. `AtmosphericFogRenderer.addToFrame` reports why it skipped or why it added the chain. For a live depth probe, the main target must report `useDepth=true` and a non-null `depthTexture`; mode 2 verifies the sampled contents visually.
+-- Weather snapshot fields on `SkyboxState` are diagnostics only and are populated by `updatePrecipitation`: precipitation type at camera biome, sky light, fluid/submerged state, exposure gate. Do not treat `rainLevel` alone as sufficient to decide snow/rain biome eligibility.
+-- `AtmosphereData` std140 order is `mat4 InverseProjection` (64), `vec4 FogColor` (16), `vec4 FogParams` (16), `vec4 DebugParams` (16), `mat4 InverseViewRotation` (64) = 176 bytes. Keep Java write order, JSON uniform order and GLSL declaration identical.
+-- Dynamic `PostPass` uniforms: Minecraft builds JSON custom-uniform buffers once when the chain loads. For per-frame values, replace the `PostPass.customUniforms` entry with `GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE`, then upload with `CommandEncoder.mapBuffer(buffer, false, true)` before `PostChain.addToFrame()`. `USAGE_COPY_DST` + `writeToBuffer` is not the supported dynamic uniform path used here.
++# Atmospheric fog rendering invariants
++- `AtmosphereData` std140 order: `mat4 InverseProjection` (64 bytes), `vec4 FogColor` (16), `vec4 FogParams` (16), `mat4 InverseViewRotation` (64) = 160 bytes. Keep Java write order, post-effect JSON order, and GLSL declaration identical.
++- The JSON-created custom uniform is replaced with `UNIFORM | MAP_WRITE` and updated through `CommandEncoder.mapBuffer` before `PostChain.addToFrame`. JOML indexed matrix writes do not advance `ByteBuffer.position()`, so the writer advances by 64 bytes explicitly after each matrix.
++- The same post pass handles geometry depth and clear-depth sky rays; depth reconstruction respects the active clip-space depth range.
+ 
+ ## 26.1: Patch 04 — depth-based precipitation fog (2026-12-17)
+ - Новый mod-owned post-effect в штатном level frame graph: main color+depth, analytical depth reconstruction через inverse projection и атмосферное смешивание, final blit обратно в main. UBO обновляется каждый кадр через `PostPass.customUniforms`; depth clip range берётся из `GpuDevice.isZZeroToOne()`.
+diff --git a/src/client/java/skybox/overhaul/client/SkyboxState.java b/src/client/java/skybox/overhaul/client/SkyboxState.java
+index 13ace90..cfc5720 100644
+--- a/src/client/java/skybox/overhaul/client/SkyboxState.java
++++ b/src/client/java/skybox/overhaul/client/SkyboxState.java
+@@ -26,11 +26,6 @@ public final class SkyboxState {
+ 	public static float snowBlend;
+ 	/** 0..1 fade for entering/leaving exposed precipitation biomes. */
+ 	public static float precipitationVisibility;
+-	/** Camera-biome weather inputs exposed for the temporary fog diagnostic mode. */
+-	public static Biome.Precipitation precipitationType = Biome.Precipitation.NONE;
+-	public static int precipitationSkyLight;
+-	public static boolean precipitationExposed;
+-	public static boolean precipitationCameraSubmerged;
+ 	/** Thunderstorm strength: 0 = none, 1 = full thunder (clouds go much darker). */
+ 	public static float thunderLevel;
+ 	/** World clock in ticks, for time-based effects that must not depend on frame rate (morning fog). */
+@@ -54,12 +49,10 @@ public final class SkyboxState {
+ 		rainLevel = level.getRainLevel(partialTicks);
+ 		BlockPos pos = camera.blockPosition();
+ 		Biome.Precipitation type = level.getBiome(pos).value().getPrecipitationAt(pos, level.getSeaLevel());
+-		precipitationType = type;
+-		precipitationSkyLight = level.getBrightness(LightLayer.SKY, pos);
+-		precipitationCameraSubmerged = camera.getFluidInCamera() != FogType.NONE;
+-		precipitationExposed = !precipitationCameraSubmerged
+-			&& PrecipitationFog.isActive(type != Biome.Precipitation.NONE, precipitationSkyLight);
+-		PRECIPITATION_TRANSITION.update(precipitationExposed, type == Biome.Precipitation.SNOW, level.getGameTime() + partialTicks);
++		int skyLight = level.getBrightness(LightLayer.SKY, pos);
++		boolean submerged = camera.getFluidInCamera() != FogType.NONE;
++		boolean exposed = !submerged && PrecipitationFog.isActive(type != Biome.Precipitation.NONE, skyLight);
++		PRECIPITATION_TRANSITION.update(exposed, type == Biome.Precipitation.SNOW, level.getGameTime() + partialTicks);
+ 
+ 		precipitationVisibility = PRECIPITATION_TRANSITION.visibility();
+ 		snowBlend = PRECIPITATION_TRANSITION.snowBlend();
+@@ -72,10 +65,6 @@ public final class SkyboxState {
+ 		precipitationVisibility = 0.0F;
+ 		precipitationLevel = 0.0F;
+ 		snowBlend = 0.0F;
+-		precipitationType = Biome.Precipitation.NONE;
+-		precipitationSkyLight = 0;
+-		precipitationExposed = false;
+-		precipitationCameraSubmerged = false;
+ 	}
+ 
+ 	/** The mod only touches the Overworld (not the Nether, the End or any custom dimension): everything it draws or recolours is gated by this. */
+diff --git a/src/client/java/skybox/overhaul/client/config/SkyboxConfig.java b/src/client/java/skybox/overhaul/client/config/SkyboxConfig.java
+index 953b46d..b3ae021 100644
+--- a/src/client/java/skybox/overhaul/client/config/SkyboxConfig.java
++++ b/src/client/java/skybox/overhaul/client/config/SkyboxConfig.java
+@@ -48,8 +48,6 @@ public final class SkyboxConfig {
+ 	public static float precipitationFogStrength = 0.8F;
+ 	/** Target distance in blocks where precipitation fog fully obscures terrain at 100% strength, 32..512. */
+ 	public static float precipitationFogDistance = 192.0F;
+-	/** Temporary depth-fog diagnostics: 0 off, 1 pass marker, 2 depth, 3 fog mask. */
+-	public static int precipitationFogDebugMode;
+ 	/** Master switch for meteor showers (more comets + shooting stars from one radiant on shower nights). */
+ 	public static boolean meteorShowerEnabled = true;
+ 	/** A shower night comes every N-th in-game day, 2..30. */
+@@ -109,7 +107,6 @@ public final class SkyboxConfig {
+ 		morningFogAfterRain = true;
+ 		precipitationFogStrength = 0.8F;
+ 		precipitationFogDistance = 192.0F;
+-		precipitationFogDebugMode = 0;
+ 		meteorShowerEnabled = true;
+ 		meteorShowerEveryDays = 8;
+ 		meteorShowerIntensity = 0.5F;
+@@ -168,7 +165,6 @@ public final class SkyboxConfig {
+ 		morningFogAfterRain = bool(p, "morningFogAfterRain", morningFogAfterRain);
+ 		precipitationFogStrength = rangedNum(p, "precipitationFogStrength", precipitationFogStrength, 0.0F, 1.0F);
+ 		precipitationFogDistance = rangedNum(p, "precipitationFogDistance", precipitationFogDistance, 32.0F, 512.0F);
+-		precipitationFogDebugMode = Math.round(rangedNum(p, "precipitationFogDebugMode", precipitationFogDebugMode, 0.0F, 3.0F));
+ 		meteorShowerEnabled = bool(p, "meteorShowerEnabled", meteorShowerEnabled);
+ 		meteorShowerEveryDays = Math.round(rangedNum(p, "meteorShowerEveryDays", meteorShowerEveryDays, 2.0F, 30.0F));
+ 		meteorShowerIntensity = rangedNum(p, "meteorShowerIntensity", meteorShowerIntensity, 0.0F, 1.0F);
+@@ -198,7 +194,6 @@ public final class SkyboxConfig {
+ 		p.setProperty("morningFogAfterRain", String.valueOf(morningFogAfterRain));
+ 		p.setProperty("precipitationFogStrength", String.valueOf(precipitationFogStrength));
+ 		p.setProperty("precipitationFogDistance", String.valueOf(precipitationFogDistance));
+-		p.setProperty("precipitationFogDebugMode", String.valueOf(precipitationFogDebugMode));
+ 		p.setProperty("meteorShowerEnabled", String.valueOf(meteorShowerEnabled));
+ 		p.setProperty("meteorShowerEveryDays", String.valueOf(meteorShowerEveryDays));
+ 		p.setProperty("meteorShowerIntensity", String.valueOf(meteorShowerIntensity));
+@@ -271,7 +266,6 @@ public final class SkyboxConfig {
+ 		morningFogAfterRain = false;
+ 		precipitationFogStrength = 0.35F;
+ 		precipitationFogDistance = 240.0F;
+-		precipitationFogDebugMode = 2;
+ 		meteorShowerEnabled = false;
+ 		meteorShowerEveryDays = 12;
+ 		meteorShowerIntensity = 0.8F;
+@@ -291,7 +285,7 @@ public final class SkyboxConfig {
+ 			&& !auroraFlares && auroraFrequency == 0.75F
+ 			&& cloudOpacity == 0.72F && cloudThickness == 2.5F && fadeOutClouds && cloudSpeed == 1.75F && fogTransition == 0.3F
+ 			&& morningFog == 0.35F && !morningFogAfterRain && precipitationFogStrength == 0.35F
+-			&& precipitationFogDistance == 240.0F && precipitationFogDebugMode == 2 && !meteorShowerEnabled && meteorShowerEveryDays == 12
++			&& precipitationFogDistance == 240.0F && !meteorShowerEnabled && meteorShowerEveryDays == 12
+ 			&& meteorShowerIntensity == 0.8F && !distantStormEnabled && distantStormFrequency == 0.25F
+ 			&& distantStormBrightness == 0.9F && stormClouds == 0.35F
+ 			&& globalCloudHeightOffset == -40.0F && !vanillaCloudLayerEnabled && vanillaCloudLayerOffset == 24.0F, "round trip");
+@@ -299,7 +293,7 @@ public final class SkyboxConfig {
+ 		Files.writeString(f, "paletteStrength=9\nsunsetIntensity=abc\ncometPercent=-5\nauroraGridCellSize=0.2\nauroraHeight=999\n"
+ 			+ "auroraEnabled=maybe\nauroraBrightness=9\nauroraSpeed=0.01\nauroraFlares=\nauroraFrequency=7\n"
+ 			+ "cloudOpacity=-2\ncloudThickness=99\ncloudSpeed=9\nfogTransition=5\n"
+-			+ "morningFog=7\nmorningFogAfterRain=perhaps\nprecipitationFogStrength=7\nprecipitationFogDistance=9999\nprecipitationFogDebugMode=9\n"
++			+ "morningFog=7\nmorningFogAfterRain=perhaps\nprecipitationFogStrength=7\nprecipitationFogDistance=9999\n"
+ 			+ "meteorShowerEnabled=\nmeteorShowerEveryDays=1\nmeteorShowerIntensity=-1\n"
+ 			+ "distantStormEnabled=x\ndistantStormFrequency=abc\ndistantStormBrightness=9\nstormClouds=4\n"
+ 			+ "vanillaCloudLayerEnabled=nope\nvanillaCloudLayerOffset=999\nglobalCloudHeightOffset=-999\n");
+@@ -310,7 +304,7 @@ public final class SkyboxConfig {
+ 			&& auroraFlares && auroraFrequency == 1.0F
+ 			&& cloudOpacity == 0.0F && cloudThickness == 3.0F && cloudSpeed == 3.0F && fogTransition == 1.0F
+ 			&& morningFog == 1.0F && morningFogAfterRain && precipitationFogStrength == 1.0F
+-			&& precipitationFogDistance == 512.0F && precipitationFogDebugMode == 3 && meteorShowerEnabled && meteorShowerEveryDays == 2
++			&& precipitationFogDistance == 512.0F && meteorShowerEnabled && meteorShowerEveryDays == 2
+ 			&& meteorShowerIntensity == 0.0F && distantStormEnabled && distantStormFrequency == 0.5F
+ 			&& distantStormBrightness == 1.0F && stormClouds == 1.0F
+ 			&& vanillaCloudLayerEnabled && vanillaCloudLayerOffset == 256.0F && globalCloudHeightOffset == -256.0F, "clamp + defaults");
+@@ -322,7 +316,7 @@ public final class SkyboxConfig {
+ 			&& auroraSpeed == 1.0F && auroraFlares && auroraFrequency == 0.4F
+ 			&& cloudOpacity == 0.25F && cloudThickness == 3.0F && fadeOutClouds && cloudSpeed == 1.0F && fogTransition == 0.5F
+ 			&& morningFog == 0.6F && morningFogAfterRain && precipitationFogStrength == 0.8F
+-			&& precipitationFogDistance == 192.0F && precipitationFogDebugMode == 0 && meteorShowerEnabled && meteorShowerEveryDays == 8
++			&& precipitationFogDistance == 192.0F && meteorShowerEnabled && meteorShowerEveryDays == 8
+ 			&& meteorShowerIntensity == 0.5F && distantStormEnabled && distantStormFrequency == 0.5F
+ 			&& distantStormBrightness == 0.6F && stormClouds == 0.8F
+ 			&& vanillaCloudLayerEnabled && vanillaCloudLayerOffset == 0.0F && globalCloudHeightOffset == 0.0F, "missing file = defaults");
+diff --git a/src/client/java/skybox/overhaul/client/config/SkyboxConfigScreen.java b/src/client/java/skybox/overhaul/client/config/SkyboxConfigScreen.java
+index fcc210b..33eb2e0 100644
+--- a/src/client/java/skybox/overhaul/client/config/SkyboxConfigScreen.java
++++ b/src/client/java/skybox/overhaul/client/config/SkyboxConfigScreen.java
+@@ -187,8 +187,7 @@ public final class SkyboxConfigScreen extends Screen {
+ 		int precipFogHeadingY = mistBottom + 4;
+ 		int precipFogStrengthY = precipFogHeadingY + 13;
+ 		int precipFogDistanceY = precipFogStrengthY + ROW;
+-		int precipFogDebugY = precipFogDistanceY + ROW;
+-		int precipFogBottom = precipFogDebugY + CONTROL_HEIGHT + 2;
++		int precipFogBottom = precipFogDistanceY + CONTROL_HEIGHT + 2;
+ 		int cloudHeadingY = mistHeadingY; // storm clouds sit under the meteor controls, level with the fog box
+ 		int cloudY = cloudHeadingY + 13;
+ 		int cloudBottom = cloudY + CONTROL_HEIGHT + 2;
+@@ -249,9 +248,6 @@ public final class SkyboxConfigScreen extends Screen {
+ 		addRenderableWidget(new StyledSlider(right + 3, precipFogDistanceY, columnWidth - 6, CONTROL_HEIGHT,
+ 			"skybox-overhaul.config.precipitation-fog-distance", SkyboxConfig.precipitationFogDistance, 32.0, 512.0,
+ 			"", 0, false, v -> SkyboxConfig.precipitationFogDistance = (float) v, false));
+-		addRenderableWidget(new StyledSlider(right + 3, precipFogDebugY, columnWidth - 6, CONTROL_HEIGHT,
+-			"skybox-overhaul.config.precipitation-fog-debug", SkyboxConfig.precipitationFogDebugMode, 0.0, 3.0,
+-			"", 0, false, v -> SkyboxConfig.precipitationFogDebugMode = (int) Math.round(v), false));
+ 
+ 		addFooter(columnWidth, footerY);
+ 	}
+diff --git a/src/client/java/skybox/overhaul/client/sky/AtmosphericFogDiagnostics.java b/src/client/java/skybox/overhaul/client/sky/AtmosphericFogDiagnostics.java
+deleted file mode 100644
+index 35058e0..0000000
+--- a/src/client/java/skybox/overhaul/client/sky/AtmosphericFogDiagnostics.java
++++ /dev/null
+@@ -1,29 +0,0 @@
+-package skybox.overhaul.client.sky;
+-
+-import com.mojang.logging.LogUtils;
+-import org.slf4j.Logger;
+-
+-/** Low-volume runtime diagnostics for the precipitation post-processing chain. */
+-public final class AtmosphericFogDiagnostics {
+-	private static final Logger LOGGER = LogUtils.getLogger();
+-	private static final long LOG_INTERVAL_FRAMES = 120L;
+-	private static long frame;
+-	private static String lastEvent = "";
+-
+-	private AtmosphericFogDiagnostics() {}
+-
+-	public static void report(String event, String details) {
+-		if (shouldLog(event)) LOGGER.info("[Skybox Fog Diagnostic] {} | {}", event, details);
+-	}
+-
+-	public static void error(String event, Throwable throwable) {
+-		if (shouldLog(event)) LOGGER.error("[Skybox Fog Diagnostic] {}", event, throwable);
+-	}
+-
+-	private static boolean shouldLog(String event) {
+-		long currentFrame = ++frame;
+-		if (event.equals(lastEvent) && currentFrame % LOG_INTERVAL_FRAMES != 0L) return false;
+-		lastEvent = event;
+-		return true;
+-	}
+-}
+diff --git a/src/client/java/skybox/overhaul/client/sky/AtmosphericFogRenderer.java b/src/client/java/skybox/overhaul/client/sky/AtmosphericFogRenderer.java
+index d12f6f6..d621e0d 100644
+--- a/src/client/java/skybox/overhaul/client/sky/AtmosphericFogRenderer.java
++++ b/src/client/java/skybox/overhaul/client/sky/AtmosphericFogRenderer.java
+@@ -4,6 +4,7 @@ import com.mojang.blaze3d.buffers.GpuBuffer;
+ import com.mojang.blaze3d.framegraph.FrameGraphBuilder;
+ import com.mojang.blaze3d.pipeline.RenderTarget;
+ import com.mojang.blaze3d.systems.RenderSystem;
++import com.mojang.logging.LogUtils;
+ import java.nio.ByteBuffer;
+ import java.nio.ByteOrder;
+ import java.util.List;
+@@ -16,6 +17,7 @@ import net.minecraft.client.renderer.PostPass;
+ import net.minecraft.client.renderer.state.level.CameraRenderState;
+ import net.minecraft.resources.Identifier;
+ import org.joml.Matrix4f;
++import org.slf4j.Logger;
+ import skybox.overhaul.client.SkyboxState;
+ import skybox.overhaul.client.config.SkyboxConfig;
+ import skybox.overhaul.client.mixin.PostChainAccessor;
+@@ -23,114 +25,64 @@ import skybox.overhaul.client.mixin.PostPassAccessor;
+ 
+ /** Adds the precipitation depth-fog chain to the level's frame graph. Render-thread only. */
+ public final class AtmosphericFogRenderer {
++	private static final Logger LOGGER = LogUtils.getLogger();
+ 	private static final Identifier POST_EFFECT = Identifier.fromNamespaceAndPath("skybox-overhaul", "precipitation_fog");
+ 	private static final Set<Identifier> ALLOWED_TARGETS = Set.of(PostChain.MAIN_TARGET_ID);
+ 	private static final String UNIFORM_BLOCK = "AtmosphereData";
+-	private static final int UNIFORM_BYTES = 176;
++	private static final int UNIFORM_BYTES = 160;
+ 	private static final int UNIFORM_USAGE = GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE;
+ 	private static final Matrix4f INVERSE_PROJECTION = new Matrix4f();
+ 	private static final Matrix4f INVERSE_VIEW_ROTATION = new Matrix4f();
++	private static boolean failureLogged;
+ 
+ 	private AtmosphericFogRenderer() {}
+ 
+ 	public static void addToFrame(FrameGraphBuilder frame, LevelTargetBundle targets, CameraRenderState cameraState) {
+ 		Minecraft minecraft = Minecraft.getInstance();
+-		int debugMode = Math.max(0, Math.min(3, SkyboxConfig.precipitationFogDebugMode));
+-		boolean debug = debugMode != 0;
+-		if (minecraft.level == null) {
+-			AtmosphericFogDiagnostics.report("skip_no_level", "debug=" + debugMode);
+-			return;
+-		}
+-		if (!SkyboxState.isOverworld(minecraft.level)) {
+-			AtmosphericFogDiagnostics.report("skip_not_overworld", "dimension=" + minecraft.level.dimension() + ", debug=" + debugMode);
+-			return;
+-		}
++		if (minecraft.level == null || !SkyboxState.isOverworld(minecraft.level)
++				|| !SkyboxState.valid || cameraState == null) return;
+ 
+ 		float strength = PrecipitationFog.strength(
+ 			SkyboxState.precipitationLevel,
+ 			SkyboxConfig.precipitationFogStrength
+ 		);
+-		String weather = weatherState(strength, debugMode);
+-		if (!debug && !SkyboxState.valid) {
+-			AtmosphericFogDiagnostics.report("skip_invalid_fog_state", weather);
+-			return;
+-		}
+-		if (!debug && strength <= 0.001F) {
+-			AtmosphericFogDiagnostics.report("skip_zero_strength", weather);
+-			return;
+-		}
+-		if (cameraState == null) {
+-			AtmosphericFogDiagnostics.report("skip_no_camera_state", weather);
+-			return;
+-		}
++		if (strength <= 0.001F) return;
+ 
+-		PostChain chain;
+-		try {
+-			chain = minecraft.getShaderManager().getPostChain(POST_EFFECT, ALLOWED_TARGETS);
+-		} catch (RuntimeException exception) {
+-			AtmosphericFogDiagnostics.error("post_chain_load_failed: " + exception.getMessage(), exception);
+-			return;
+-		}
+-		if (chain == null) {
+-			AtmosphericFogDiagnostics.report("post_chain_missing", weather + ", effect=" + POST_EFFECT);
+-			return;
+-		}
+-
+-		List<PostPass> passes = ((PostChainAccessor) chain).skybox$getPasses();
+-		if (passes.isEmpty()) {
+-			AtmosphericFogDiagnostics.report("post_chain_has_no_passes", weather + ", effect=" + POST_EFFECT);
++		RenderTarget mainTarget = minecraft.getMainRenderTarget();
++		if (!mainTarget.useDepth || mainTarget.getDepthTexture() == null
++				|| mainTarget.width <= 0 || mainTarget.height <= 0) {
++			logFailure("The main render target has no usable depth attachment", null);
+ 			return;
+ 		}
+ 
+-		RenderTarget mainTarget = minecraft.getMainRenderTarget();
+-		boolean hasDepth = mainTarget.useDepth && mainTarget.getDepthTexture() != null;
+-		PostPass fogPass = passes.getFirst();
+-		Map<String, GpuBuffer> uniforms = ((PostPassAccessor) fogPass).skybox$getCustomUniforms();
+-		boolean hadUniform = uniforms.containsKey(UNIFORM_BLOCK);
+ 		try {
++			PostChain chain = minecraft.getShaderManager().getPostChain(POST_EFFECT, ALLOWED_TARGETS);
++			if (chain == null) throw new IllegalStateException("Missing post effect: " + POST_EFFECT);
++			List<PostPass> passes = ((PostChainAccessor) chain).skybox$getPasses();
++			if (passes.isEmpty()) throw new IllegalStateException("Post effect has no passes: " + POST_EFFECT);
++
+ 			updateUniform(
+-				fogPass,
++				passes.getFirst(),
+ 				strength,
+ 				SkyboxConfig.precipitationFogDistance,
+ 				cameraState.projectionMatrix,
+-				cameraState.viewRotationMatrix,
+-				debugMode
++				cameraState.viewRotationMatrix
+ 			);
+ 			chain.addToFrame(frame, mainTarget.width, mainTarget.height, targets);
++			failureLogged = false;
+ 		} catch (RuntimeException exception) {
+-			AtmosphericFogDiagnostics.error("post_chain_add_failed: " + exception.getMessage(), exception);
+-			return;
++			logFailure("Failed to add the precipitation fog post-chain to the level frame graph", exception);
+ 		}
+-		GpuBuffer activeUniform = uniforms.get(UNIFORM_BLOCK);
+-		AtmosphericFogDiagnostics.report("pass_added", weather
+-			+ ", passes=" + passes.size()
+-			+ ", uniformInitiallyPresent=" + hadUniform
+-			+ ", uniformActive=" + (activeUniform != null && !activeUniform.isClosed())
+-			+ ", uniformBytes=" + (activeUniform == null || activeUniform.isClosed() ? -1 : activeUniform.size())
+-			+ ", uniformUsage=" + (activeUniform == null || activeUniform.isClosed() ? -1 : activeUniform.usage())
+-			+ ", uniformMapWrite=" + (activeUniform != null && !activeUniform.isClosed()
+-				&& (activeUniform.usage() & GpuBuffer.USAGE_MAP_WRITE) != 0)
+-			+ ", main=" + mainTarget.width + "x" + mainTarget.height
+-			+ ", useDepth=" + mainTarget.useDepth
+-			+ ", depthTexture=" + (mainTarget.getDepthTexture() != null)
+-			+ ", depthUsable=" + hasDepth);
+ 	}
+ 
+-	private static String weatherState(float strength, int debugMode) {
+-		return "debug=" + debugMode
+-			+ ", valid=" + SkyboxState.valid
+-			+ ", biomePrecipitation=" + SkyboxState.precipitationType
+-			+ ", exposed=" + SkyboxState.precipitationExposed
+-			+ ", skyLight=" + SkyboxState.precipitationSkyLight
+-			+ ", submerged=" + SkyboxState.precipitationCameraSubmerged
+-			+ ", rainLevel=" + SkyboxState.rainLevel
+-			+ ", visibility=" + SkyboxState.precipitationVisibility
+-			+ ", snowBlend=" + SkyboxState.snowBlend
+-			+ ", fogStrength=" + strength
+-			+ ", fogColor=" + SkyboxState.FOG;
++	private static void logFailure(String message, Throwable cause) {
++		if (failureLogged) return;
++		if (cause == null) LOGGER.error(message);
++		else LOGGER.error(message, cause);
++		failureLogged = true;
+ 	}
+ 
+-	/** JOML matrix get(ByteBuffer) uses absolute writes and does not advance ByteBuffer.position(). */
++	/** JOML's indexed matrix write does not advance ByteBuffer.position(). */
+ 	private static void putMatrix(ByteBuffer data, Matrix4f matrix) {
+ 		int offset = data.position();
+ 		matrix.get(offset, data);
+@@ -142,8 +94,7 @@ public final class AtmosphericFogRenderer {
+ 			float strength,
+ 			float fogDistance,
+ 			Matrix4f projection,
+-			Matrix4f viewRotation,
+-			int debugMode) {
++			Matrix4f viewRotation) {
+ 		Map<String, GpuBuffer> uniforms = ((PostPassAccessor) pass).skybox$getCustomUniforms();
+ 		GpuBuffer uniform = uniforms.get(UNIFORM_BLOCK);
+ 		if (uniform == null || uniform.isClosed() || uniform.size() != UNIFORM_BYTES
+@@ -169,11 +120,7 @@ public final class AtmosphericFogRenderer {
+ 				.putFloat(strength)
+ 				.putFloat(Math.max(32.0F, Math.min(512.0F, fogDistance)))
+ 				.putFloat(RenderSystem.getDevice().isZZeroToOne() ? 1.0F : 0.0F)
+-				.putFloat(PrecipitationFog.SKY_RAY_FALLOFF)
+-				.putFloat(debugMode)
+-				.putFloat(0.0F)
+-				.putFloat(0.0F)
+-				.putFloat(0.0F);
++				.putFloat(PrecipitationFog.SKY_RAY_FALLOFF);
+ 			putMatrix(data, INVERSE_VIEW_ROTATION.set(viewRotation).invert());
+ 			if (data.position() != UNIFORM_BYTES) {
+ 				throw new IllegalStateException("AtmosphereData wrote " + data.position() + " bytes; expected " + UNIFORM_BYTES);
+diff --git a/src/client/resources/assets/skybox-overhaul/post_effect/precipitation_fog.json b/src/client/resources/assets/skybox-overhaul/post_effect/precipitation_fog.json
+index f8ea789..c6d6e53 100644
+--- a/src/client/resources/assets/skybox-overhaul/post_effect/precipitation_fog.json
++++ b/src/client/resources/assets/skybox-overhaul/post_effect/precipitation_fog.json
+@@ -61,16 +61,6 @@
+               0.0
+             ]
+           },
+-          {
+-            "name": "DebugParams",
+-            "type": "vec4",
+-            "value": [
+-              0.0,
+-              0.0,
+-              0.0,
+-              0.0
+-            ]
+-          },
+           {
+             "name": "InverseViewRotation",
+             "type": "matrix4x4",
+diff --git a/src/client/resources/assets/skybox-overhaul/shaders/post/atmospheric_fog.fsh b/src/client/resources/assets/skybox-overhaul/shaders/post/atmospheric_fog.fsh
+index 41ce05a..f107ae9 100644
+--- a/src/client/resources/assets/skybox-overhaul/shaders/post/atmospheric_fog.fsh
++++ b/src/client/resources/assets/skybox-overhaul/shaders/post/atmospheric_fog.fsh
+@@ -10,7 +10,6 @@ layout(std140) uniform AtmosphereData {
+     mat4 InverseProjection;
+     vec4 FogColor;
+     vec4 FogParams;
+-    vec4 DebugParams;
+     mat4 InverseViewRotation;
+ };
+ 
+@@ -51,24 +50,7 @@ void main() {
+     vec4 sceneColor = texture(InSampler, texCoord);
+     float depth = texture(DepthSampler, texCoord).r;
+     float strength = clamp(FogParams.x, 0.0, 1.0);
+-    int debugMode = int(DebugParams.x + 0.5);
+-
+-    // Mode 1 deliberately ignores all scene data: a magenta frame proves this pass executed.
+-    if (debugMode == 1) {
+-        fragColor = vec4(1.0, 0.0, 1.0, 1.0);
+-        return;
+-    }
+-
+-    // Mode 2 visualizes reconstructed scene distance. Near geometry is dark, distant geometry is bright.
+-    if (debugMode == 2) {
+-        float normalizedDistance = depth >= 0.999999
+-            ? 1.0
+-            : clamp(linearSceneDistance(depth) / max(FogParams.y, 32.0), 0.0, 1.0);
+-        fragColor = vec4(vec3(normalizedDistance), 1.0);
+-        return;
+-    }
+-
+-    if (strength <= 0.001 && debugMode == 0) {
++    if (strength <= 0.001) {
+         fragColor = sceneColor;
+         return;
+     }
+@@ -82,11 +64,5 @@ void main() {
+         fogAmount = terrainFogAmount(linearSceneDistance(depth), strength);
+     }
+ 
+-    if (debugMode == 3) {
+-        // White = strong fog, black = no fog. This exposes the exact mask applied to the scene.
+-        fragColor = vec4(vec3(fogAmount), 1.0);
+-        return;
+-    }
+-
+     fragColor = vec4(mix(sceneColor.rgb, FogColor.rgb, fogAmount), sceneColor.a);
+ }
+diff --git a/src/main/resources/assets/skybox-overhaul/lang/en_us.json b/src/main/resources/assets/skybox-overhaul/lang/en_us.json
+index 7719287..3f6f370 100644
+--- a/src/main/resources/assets/skybox-overhaul/lang/en_us.json
++++ b/src/main/resources/assets/skybox-overhaul/lang/en_us.json
+@@ -46,6 +46,5 @@
+ 	"skybox-overhaul.config.storm-clouds": "Cloud cover: %s",
+ 	"skybox-overhaul.config.section.precipitation-fog": "Rain & snow fog",
+ 	"skybox-overhaul.config.precipitation-fog-strength": "Strength: %s",
+-	"skybox-overhaul.config.precipitation-fog-distance": "Visibility: %s blocks",
+-	"skybox-overhaul.config.precipitation-fog-debug": "Fog debug: %s"
++	"skybox-overhaul.config.precipitation-fog-distance": "Visibility: %s blocks"
+ }
+diff --git a/src/main/resources/assets/skybox-overhaul/lang/ru_ru.json b/src/main/resources/assets/skybox-overhaul/lang/ru_ru.json
+index e711231..64e6be9 100644
+--- a/src/main/resources/assets/skybox-overhaul/lang/ru_ru.json
++++ b/src/main/resources/assets/skybox-overhaul/lang/ru_ru.json
+@@ -46,6 +46,5 @@
+ 	"skybox-overhaul.config.storm-clouds": "Облачность: %s",
+ 	"skybox-overhaul.config.section.precipitation-fog": "Туман при дожде и снеге",
+ 	"skybox-overhaul.config.precipitation-fog-strength": "Сила: %s",
+-	"skybox-overhaul.config.precipitation-fog-distance": "Дальность: %s бл.",
+-	"skybox-overhaul.config.precipitation-fog-debug": "Диагностика: %s"
++	"skybox-overhaul.config.precipitation-fog-distance": "Дальность: %s бл."
+ }

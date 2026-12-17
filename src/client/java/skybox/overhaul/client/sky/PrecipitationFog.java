@@ -12,6 +12,8 @@ public final class PrecipitationFog {
 	/** Horizon/terrain fog colours sampled from the Patch 02 snow and rain palettes. */
 	private static final int SNOW_HORIZON = 0xB8CADD;
 	private static final int RAIN_HORIZON = 0xA0A39D;
+	/** Controls how quickly atmospheric sky fog falls off from the world horizon toward the zenith. */
+	public static final float SKY_RAY_FALLOFF = 7.5F;
 
 	public static boolean isActive(boolean precipitationBiome, int skyLight) {
 		return precipitationBiome && skyLight >= MIN_SKY_LIGHT;
@@ -20,6 +22,13 @@ public final class PrecipitationFog {
 	/** 0..1: precipitation strength multiplied by the user's master setting. */
 	public static float strength(float precipitation, float setting) {
 		return clamp(precipitation, 0.0F, 1.0F) * clamp(setting, 0.0F, 1.0F);
+	}
+
+	/** Mirrors the sky-ray profile in atmospheric_fog.fsh; the horizon matches full-distance terrain fog. */
+	public static float skyRayFogAmount(float worldRayY, float strength) {
+		float horizonDensity = (float) Math.exp(-Math.max(worldRayY, 0.0F) * SKY_RAY_FALLOFF);
+		float opticalDepth = 1.7F * clamp(strength, 0.0F, 1.0F) * (float) Math.pow(horizonDensity, 1.35F);
+		return clamp(1.0F - (float) Math.exp(-opticalDepth), 0.0F, 0.82F);
 	}
 
 	/**
@@ -126,6 +135,10 @@ public final class PrecipitationFog {
 		check(strength(0.0F, 1.0F) == 0.0F, "clear weather");
 		check(strength(1.0F, 0.0F) == 0.0F, "setting disables fog");
 		check(strength(0.5F, 0.8F) == 0.4F, "weather scales setting");
+		check(near(skyRayFogAmount(0.0F, 1.0F), 1.0F - (float) Math.exp(-1.7F)), "sky fog meets full-distance terrain fog at the horizon");
+		check(skyRayFogAmount(0.25F, 1.0F) < skyRayFogAmount(0.0F, 1.0F), "sky fog fades above the horizon");
+		check(skyRayFogAmount(1.0F, 1.0F) < 0.001F, "zenith stays almost unaffected");
+		check(skyRayFogAmount(0.0F, 0.0F) == 0.0F, "clear weather leaves the sky unchanged");
 		check(tintFog(0xFF000000, 1.0F, 1.0F) == 0xFFB8CADD, "snow fog palette endpoint");
 		check(tintFog(0xFF000000, 0.0F, 1.0F) == 0xFFA0A39D, "rain fog palette endpoint");
 		check(tintFog(0xFF123456, 0.5F, 0.0F) == 0xFF123456, "no weather leaves vanilla fog unchanged");
