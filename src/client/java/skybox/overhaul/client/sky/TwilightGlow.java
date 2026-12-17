@@ -27,8 +27,8 @@ import skybox.overhaul.client.SkyboxState;
 public final class TwilightGlow implements AutoCloseable {
 	private static final float R = 100.0F;
 	private static final int LAYERS = GlowLayers.ALL.length;
-	/** Morning visibility per layer (gold, orange, crimson, violet, Belt of Venus): rose-blue dawn, amber stays for dusk. */
-	private static final float[] MORNING = {0.30F, 0.30F, 0.85F, 0.85F, 1.0F};
+	/** Morning visibility per layer (gold, orange, crimson, violet, Belt of Venus, reference): rose-blue dawn, amber stays for dusk. */
+	private static final float[] MORNING = {0.30F, 0.30F, 0.85F, 0.85F, 1.0F, 0.0F}; // last: reference sunset, evening only
 
 	private final GpuBuffer buffer;
 	private final int[] baseVertex = new int[LAYERS];

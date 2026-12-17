@@ -16,10 +16,10 @@ public final class SkyPalette {
 	// -18..90 deg), 16-phase twilight table thalida.com sky-gradient, golden-hour ramps (designyourway.net, adrian-dev.fr),
 	// physics: Zagury "The Color of the Sky" (twilight zenith stays blue, pink/red only on the horizon), Lynch antitwilight.
 	// Twilight hues follow the reference sunset: FFCD58 -> FF8A50 -> C9404D -> AA5A7F -> 694A7A -> 3F2C59 (horizon to zenith).
-	private static final int[] HORIZON   = {0xBFDDFF, 0xCFE3FA, 0xEAD6C0, 0xFFCD58, 0xFFA452, 0xF4785A, 0xAA5A7F, 0x54406E, 0x262050, 0x16224C};
+	private static final int[] HORIZON   = {0xBFDDFF, 0xCFE3FA, 0xEAD6C0, 0xFFCD58, 0xB65660, 0xA44E59, 0x7E4463, 0x54406E, 0x262050, 0x16224C};
 	// Dawn: same physics, cleaner air -> cooler: peach -> coral -> dusty pink -> lilac -> blue.
 	private static final int[] DAWN_HORIZON = {0xBFDDFF, 0xCFE3FA, 0xDCE4F0, 0xFFD890, 0xFFAB6A, 0xEE8070, 0xAA5A7F, 0x57508E, 0x262254, 0x16224C};
-	private static final int[] ZENITH    = {0x3F86EE, 0x4F90EE, 0x4C80D4, 0x4A66AC, 0x55508E, 0x4C3A70, 0x3F2C59, 0x2A1F4C, 0x0E0C2C, 0x050818};
+	private static final int[] ZENITH    = {0x3F86EE, 0x4F90EE, 0x4C80D4, 0x4A66AC, 0x96506A, 0x9D4D59, 0x3F2C59, 0x2A1F4C, 0x0E0C2C, 0x050818};
 	private static final int[] DAWN_ZENITH = {0x3F86EE, 0x4F90EE, 0x5A94DC, 0x5A84CA, 0x6470B4, 0x5C5BA5, 0x46386E, 0x241F50, 0x0C0D2E, 0x050818};
 
 	private SkyPalette() {}

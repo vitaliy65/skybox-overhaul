@@ -33,6 +33,11 @@ public final class GlowLayers {
 		// Belt of Venus: blue earth-shadow below, pink band above, centred opposite the sun
 		new Layer(75, true, new float[]{-12, -5, 1},
 			new float[]{-4, 0, 4, 9, 16, 26}, new int[]{0x4F4D8E, 0x4F4D8E, 0x8A68A0, 0xD894B8, 0xD8A0C8, 0xAA85C0}, new float[]{0, 0.55F, 0.55F, 0.55F, 0.30F, 0}),
+		// reference sunset, drawn last: opaque, all around, exact screenshot colours by elevation. time: {in, full, full, out}
+		new Layer(100000, false, new float[]{-10, -3, 2, 10},
+			new float[]{-30, -10, 0, 3.5F, 7, 10.5F, 14, 17.5F, 21, 24.5F, 28, 31.5F, 80, 90},
+			new int[]{0xE29B5F, 0xE29B5F, 0xE29B5F, 0xDC955E, 0xD78D5C, 0xCE835B, 0xC57A5A, 0xBD725A, 0xB26559, 0xAA5956, 0xA55554, 0x9D4D59, 0x9D4D59, 0x9D4D59},
+			new float[]{0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0}),
 	};
 
 	private GlowLayers() {}
@@ -49,11 +54,14 @@ public final class GlowLayers {
 
 	/** 0..1 visibility of a layer for a given sun elevation: smoothstep up to peak, smoothstep down to hi. */
 	public static float weight(Layer l, float sunElevDeg) {
-		float lo = l.time()[0], pk = l.time()[1], hi = l.time()[2];
+		float[] time = l.time();
+		float lo = time[0], hi = time[time.length - 1];
 		if (sunElevDeg <= lo || sunElevDeg >= hi) {
 			return 0.0F;
 		}
-		float t = sunElevDeg < pk ? (sunElevDeg - lo) / (pk - lo) : (hi - sunElevDeg) / (hi - pk);
+		// 3 values: single peak; 4 values: full strength between the two middle ones
+		float in = (sunElevDeg - lo) / (time[1] - lo), out = (hi - sunElevDeg) / (hi - time[time.length - 2]);
+		float t = Math.min(1.0F, Math.min(in, out));
 		return t * t * (3.0F - 2.0F * t) * SkyboxConfig.sunsetIntensity;
 	}
 
@@ -75,7 +83,7 @@ public final class GlowLayers {
 		int i = 0;
 		while (i < E.length - 2 && e > E[i + 1]) i++;
 		float t = (e - E[i]) / (E[i + 1] - E[i]);
-		t = t * t * (3.0F - 2.0F * t);
+		if (l.sigma() < 360) t = t * t * (3.0F - 2.0F * t); // all-around layer stays linear: exact gradient
 		float d = Math.abs(az);
 		d = l.anti() ? 180.0F - d : d;
 		float h = (float) Math.exp(-(d / l.sigma()) * (d / l.sigma()));
