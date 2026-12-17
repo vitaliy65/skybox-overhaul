@@ -10,7 +10,7 @@
 | Файл | Роль |
 |---|---|
 | `SkyPalette` | Чистая Java (без MC): таблица цветов по высоте солнца `s = cos(sunAngle)`; `fog()` и `sky()`; `main()` = самопроверка (`java -ea SkyPalette.java`). `SkyboxConfig.paletteStrength` (по умолчанию 0.8). |
-| `mixin/AtmosphericFogEnvironmentMixin` | (1) `@Redirect` убирает наклон цвета тумана по направлению взгляда (`Vector3fc.dot`), (2) `@Inject RETURN` на `getBaseColor` подмешивает палитру горизонта. |
+| `mixin/AtmosphericFogEnvironmentMixin` | (1) `@Redirect` убирает наклон цвета тумана по направлению взгляда (`Vector3fc.dot`), (2) `@Inject RETURN` на `getBaseColor` подмешивает палитру горизонта, (3) `setupFog TAIL` плавно подводит environmental fog start/end к настраиваемой дальности во время дождя/снега (только в precipitation-биоме и при sky light >= 8). |
 | `mixin/SkyRendererMixin` | `extractRenderState` TAIL: цвет зенита (`state.skyColor`); `<init>` TAIL: создаёт `NightSky`+`HorizonHaze`; `renderStars` HEAD cancel -> `NightSky.render`; `renderSkyDisc` TAIL -> `HorizonHaze.render`; `close` HEAD. |
 | `mixin/FogRendererMixin` | (1) `@ModifyExpressionValue` на `Mth.clamp` внутри `setupFog`: растягивает рампу render-distance тумана (двигает `renderDistanceStart`, конец не трогает) по `SkyboxConfig.fogTransition`, работает и с Sodium; (2) `setupFog` RETURN: копирует итоговый цвет тумана в `SkyboxState`. |
 | `SkyboxConfig` | Чистый JDK: статические поля настроек, `load/save(Path)` через `Properties`, `reset()`, самопроверка в `main`. Читается вживую рендерерами. |
@@ -20,7 +20,8 @@
 | `GlowLayers` | Чистая Java: таблица из 5 слоёв заката (gold, orange, pink, violet, venus): `sigma`, окно `time` по высоте солнца, ключи `elev/rgb/alpha`; `weight()`, `rows()`, `argb()`; `FLIP_SIDE`. Самопроверка в `main`. |
 | `TwilightGlow` | Статичный меш слоёв (цвета в вершинах, солнце на +X), каждый кадр: поворот на сторону солнца (после полудня солнце на -X) и один alpha на слой (`weight*rain`). Рисуется после `HorizonHaze` тем же пайплайном `HAZE`. |
 | `NightSky` | Заменяет ванильные звёзды (см. ниже) + комета. |
-| `HorizonHaze` | Рисует ВЕСЬ вертикальный градиент сам, поверх ванильного диска: (1) купол цвета зенита (непрозрачный до 55°, к зениту плавно исчезает), (2) купол цвета тумана с альфой `exp(-(elev/9°)^1.4)` (непрозрачный у/под горизонтом). Ванильная рампа тумана скрыта, линии нет. В дождь альфа = `rainBrightness` (возврат к vanilla). |
+| `HorizonHaze` | Рисует вертикальный градиент поверх ванильного диска: зенит, обычная дымка, отдельный купол осадочного тумана с поколоночной яркостью/альфой (светлее у горизонта, темнее вверх), затем вспышки далёкой грозы. Обычная дымка гасится в дождь; осадочный купол работает отдельно. |
+| `PrecipitationFog` | Чистая Java: strength = precipitation × config, вертикальные кривые `shade()` и `opacity()`. `main()` проверяет диапазоны, монотонность и мягкое затухание. |
 | `aurora/AuroraRenderer` | `AFTER_TRANSLUCENT_FEATURES`: патчи 128x128 ячеек (`PATCH_CELLS`) вокруг камеры (кэш, fade-in нового патча), ночной fade 4 с (ночь + холодный биом, если `auroraColdOnly`; выкл. через `auroraEnabled`), анимационные часы `animTime += delta * auroraSpeed`. |
 | `aurora/AuroraRibbon` | 8 цепочек столбов на патч, показ по `auroraFrequency`; `heightWave()` = волна высоты (0.6..1.2); `activity(step, phase, localPhase, time, flares)` = яркость одного луча (бегущая волна + мерцание + вспышка), чистая математика; `render` рисует призмы, яркость и высота (±12%) зависят от activity. Позиции не двигаем (щели между соседними гранями). |
 
@@ -34,4 +35,4 @@
 
 ## Critical Implementation Paths
 Порядок в `LevelRenderer.addSkyPass`: `renderSkyDisc` -> `renderSunriseAndSunset` -> `renderSunMoonAndStars` (внутри `renderSun`, `renderMoon`, `renderStars`) -> `renderDarkDisc`. Haze рисуется сразу после диска (под закатным свечением, солнцем, луной, звёздами).
-Туман: `FogRenderer.setupFog` -> `computeFogColor` -> `AtmosphericFogEnvironment.getBaseColor` (наш inject).
+Туман: `FogRenderer.setupFog` -> `AtmosphericFogEnvironment.setupFog` (настраиваемая дальность дождя/снега до загрузки FogData) и `computeFogColor` -> `AtmosphericFogEnvironment.getBaseColor` (палитра).

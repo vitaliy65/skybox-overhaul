@@ -184,13 +184,17 @@ public final class SkyboxConfigScreen extends Screen {
 		int mistHeadingY = TOP + 3 * ROW + 3;
 		int mistY = mistHeadingY + 13;
 		int mistBottom = mistY + ROW + CONTROL_HEIGHT + 2;
+		int precipFogHeadingY = mistBottom + 4;
+		int precipFogStrengthY = precipFogHeadingY + 13;
+		int precipFogDistanceY = precipFogStrengthY + ROW;
+		int precipFogBottom = precipFogDistanceY + CONTROL_HEIGHT + 2;
 		int cloudHeadingY = mistHeadingY; // storm clouds sit under the meteor controls, level with the fog box
 		int cloudY = cloudHeadingY + 13;
 		int cloudBottom = cloudY + CONTROL_HEIGHT + 2;
-		int footerY = Math.max(this.height - 24, Math.max(mistBottom, cloudBottom) + 5);
+		int footerY = Math.max(this.height - 24, Math.max(precipFogBottom, Math.max(mistBottom, cloudBottom)) + 5);
 
 		addRenderableWidget(new WeatherPanels(this.width, footerY + 22, left, right, columnWidth, footerY,
-			mistHeadingY, mistBottom, cloudHeadingY, cloudBottom));
+			mistHeadingY, mistBottom, precipFogHeadingY, precipFogBottom, cloudHeadingY, cloudBottom));
 		addRenderableWidget(new StringWidget(8, 2, this.width - 16, 12, this.title, this.font));
 		addRenderableWidget(new StringWidget(left, 16, columnWidth, 10,
 			Component.translatable("skybox-overhaul.config.section.meteors"), this.font));
@@ -234,6 +238,16 @@ public final class SkyboxConfigScreen extends Screen {
 			"", 0, true, v -> SkyboxConfig.morningFog = (float) v, false));
 		addRenderableWidget(toggle(right + 3, mistY + ROW, columnWidth - 6, "skybox-overhaul.config.mist-rain",
 			() -> SkyboxConfig.morningFogAfterRain, v -> SkyboxConfig.morningFogAfterRain = v, () -> {}));
+
+		// Separate active-weather fog: does not replace the slower morning/after-rain ground mist above.
+		addRenderableWidget(new StringWidget(right + 4, precipFogHeadingY, columnWidth - 8, 10,
+			Component.translatable("skybox-overhaul.config.section.precipitation-fog"), this.font));
+		addRenderableWidget(new StyledSlider(right + 3, precipFogStrengthY, columnWidth - 6, CONTROL_HEIGHT,
+			"skybox-overhaul.config.precipitation-fog-strength", SkyboxConfig.precipitationFogStrength, 0.0, 1.0,
+			"", 0, true, v -> SkyboxConfig.precipitationFogStrength = (float) v, false));
+		addRenderableWidget(new StyledSlider(right + 3, precipFogDistanceY, columnWidth - 6, CONTROL_HEIGHT,
+			"skybox-overhaul.config.precipitation-fog-distance", SkyboxConfig.precipitationFogDistance, 32.0, 512.0,
+			"", 0, false, v -> SkyboxConfig.precipitationFogDistance = (float) v, false));
 
 		addFooter(columnWidth, footerY);
 	}
@@ -323,7 +337,7 @@ public final class SkyboxConfigScreen extends Screen {
 		protected void updateWidgetNarration(NarrationElementOutput narration) {}
 	}
 
-	/** Page 2 backdrop: the two column panels plus a box around the morning-fog and the storm-cloud controls. */
+	/** Page 2 backdrop: the two column panels plus boxes around the weather controls. */
 	private static final class WeatherPanels extends AbstractWidget {
 		private final int left;
 		private final int right;
@@ -331,11 +345,14 @@ public final class SkyboxConfigScreen extends Screen {
 		private final int footerY;
 		private final int mistHeadingY;
 		private final int mistBottom;
+		private final int precipFogHeadingY;
+		private final int precipFogBottom;
 		private final int cloudHeadingY;
 		private final int cloudBottom;
 
 		WeatherPanels(int screenWidth, int screenHeight, int left, int right, int columnWidth, int footerY,
-				int mistHeadingY, int mistBottom, int cloudHeadingY, int cloudBottom) {
+				int mistHeadingY, int mistBottom, int precipFogHeadingY, int precipFogBottom,
+				int cloudHeadingY, int cloudBottom) {
 			super(0, 0, screenWidth, screenHeight, Component.empty());
 			this.left = left;
 			this.right = right;
@@ -343,6 +360,8 @@ public final class SkyboxConfigScreen extends Screen {
 			this.footerY = footerY;
 			this.mistHeadingY = mistHeadingY;
 			this.mistBottom = mistBottom;
+			this.precipFogHeadingY = precipFogHeadingY;
+			this.precipFogBottom = precipFogBottom;
 			this.cloudHeadingY = cloudHeadingY;
 			this.cloudBottom = cloudBottom;
 			this.active = false;
@@ -354,6 +373,7 @@ public final class SkyboxConfigScreen extends Screen {
 			PanelBackground.drawPanel(graphics, left - 5, 14, left + columnWidth + 5, panelBottom);
 			PanelBackground.drawPanel(graphics, right - 5, 14, right + columnWidth + 5, panelBottom);
 			PanelBackground.drawPanel(graphics, right + 1, mistHeadingY - 3, right + columnWidth - 1, mistBottom);
+			PanelBackground.drawPanel(graphics, right + 1, precipFogHeadingY - 3, right + columnWidth - 1, precipFogBottom);
 			PanelBackground.drawPanel(graphics, left + 1, cloudHeadingY - 3, left + columnWidth - 1, cloudBottom);
 		}
 

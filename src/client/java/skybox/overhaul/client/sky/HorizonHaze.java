@@ -24,12 +24,13 @@ import skybox.overhaul.client.config.SkyboxConfig;
 
 /**
  * Paints the whole vertical sky gradient ourselves, so vanilla's fog ramp (and the line it leaves at
- * render distance) is covered. Two translucent domes, drawn right after the vanilla disc:
+ * render distance) is covered. Three translucent domes, drawn right after the vanilla disc:
  *  1. base: zenith colour, opaque up to 55 degrees, eased out toward the zenith (where vanilla is already zenith colour);
  *  2. haze: terrain fog colour, opaque at/below the horizon, decaying like real atmospheric haze
  *     (exp(-(elev/9deg)^1.4): ~65% at 5deg, ~30% at 10deg, ~5% at 20deg).
+ *  3. precipitation: a rain/snow-only soft dome with a brighter horizon and darker zenith.
  * Colours come from vanilla values (already time-of-day palettes), so the gradient follows the sky.
- * Same buffer, third mesh: the glow of a far, silent thunderstorm. A flat patch of light low on the horizon (soft in
+ * Same buffer, fourth mesh: the glow of a far, silent thunderstorm. A flat patch of light low on the horizon (soft in
  * height and in width, baked once around azimuth 0) that is turned to a random side and flashed while it rains.
  * It is drawn right here, in the sky pass, so clouds and terrain stay in front of it.
  */
@@ -38,14 +39,17 @@ public final class HorizonHaze implements AutoCloseable {
 	private static final float R = 100.0F;
 	private static final float[] BASE_DEG = {-30, 55, 62, 69, 76, 83, 89};
 	private static final float[] HAZE_DEG = {-30, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 40};
+	private static final float[] WEATHER_DEG = {-18, -10, -4, 0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 42, 48, 54, 60, 66};
 	private static final int BASE_QUADS = SEGMENTS * (BASE_DEG.length - 1);
 	private static final int HAZE_QUADS = SEGMENTS * (HAZE_DEG.length - 1);
+	private static final int WEATHER_QUADS = SEGMENTS * (WEATHER_DEG.length - 1);
 	// far storm glow: 10 degree columns around the circle, rows reach ~30 degrees up
 	private static final int FLASH_COLUMNS = 36;
 	private static final float[] FLASH_DEG = {-8, 0, 1.5F, 3, 5, 7, 9.5F, 12, 15, 19, 24, 30};
 	private static final int FLASH_QUADS = FLASH_COLUMNS * (FLASH_DEG.length - 1);
-	private static final int FLASH_BASE_VERTEX = (BASE_QUADS + HAZE_QUADS) * 4;
-	private static final int ALL_QUADS = BASE_QUADS + HAZE_QUADS + FLASH_QUADS;
+	private static final int WEATHER_BASE_VERTEX = (BASE_QUADS + HAZE_QUADS) * 4;
+	private static final int FLASH_BASE_VERTEX = (BASE_QUADS + HAZE_QUADS + WEATHER_QUADS) * 4;
+	private static final int ALL_QUADS = BASE_QUADS + HAZE_QUADS + WEATHER_QUADS + FLASH_QUADS;
 	/** Pale blue-white lightning colour. */
 	private static final float[] FLASH_RGB = {0.80F, 0.85F, 1.0F};
 	private static final float FLASH_MAX_ALPHA = 0.75F;
@@ -60,6 +64,7 @@ public final class HorizonHaze implements AutoCloseable {
 				return 1.0 - t * t * (3.0 - 2.0 * t);
 			});
 			dome(b, HAZE_DEG, e -> e <= 0.0 ? 1.0 : Math.exp(-Math.pow(e / 9.0, 1.4))); // tune: 9.0 = haze height, 1.4 = softness
+			precipitationDome(b);
 			flashPatch(b);
 			try (MeshData mesh = b.buildOrThrow()) {
 				buffer = RenderSystem.getDevice().createBuffer(() -> "Horizon haze", 32, mesh.vertexBuffer());
@@ -78,6 +83,29 @@ public final class HorizonHaze implements AutoCloseable {
 				vertex(b, deg[i + 1], a0, alpha);
 			}
 		}
+	}
+
+	/** Separate rain/snow overlay: per-vertex luminance and alpha make the horizon lighter than the zenith. */
+	private static void precipitationDome(BufferBuilder b) {
+		for (int j = 0; j < SEGMENTS; j++) {
+			double a0 = Math.PI * 2.0 * j / SEGMENTS;
+			double a1 = Math.PI * 2.0 * (j + 1) / SEGMENTS;
+			for (int i = 0; i < WEATHER_DEG.length - 1; i++) {
+				precipitationVertex(b, WEATHER_DEG[i], a0);
+				precipitationVertex(b, WEATHER_DEG[i], a1);
+				precipitationVertex(b, WEATHER_DEG[i + 1], a1);
+				precipitationVertex(b, WEATHER_DEG[i + 1], a0);
+			}
+		}
+	}
+
+	private static void precipitationVertex(BufferBuilder b, float elevDeg, double azimuth) {
+		double e = Math.toRadians(elevDeg);
+		double c = R * Math.cos(e);
+		int shade = Math.round(PrecipitationFog.shade(elevDeg) * 255.0F);
+		int alpha = Math.round(PrecipitationFog.opacity(elevDeg) * 255.0F);
+		int color = (alpha << 24) | (shade << 16) | (shade << 8) | shade;
+		b.addVertex((float) (c * Math.cos(azimuth)), (float) (R * Math.sin(e)), (float) (c * Math.sin(azimuth))).setColor(color);
 	}
 
 	/** Glow patch centred on azimuth 0: alpha = height falloff (tune 11 = glow height) * gaussian width (tune 32 = degrees). */
@@ -123,6 +151,9 @@ public final class HorizonHaze implements AutoCloseable {
 		Vector4f fog = SkyboxState.FOG;
 		GpuBufferSlice base = transform(((skyColor >> 16) & 0xFF) / 255.0F, ((skyColor >> 8) & 0xFF) / 255.0F, (skyColor & 0xFF) / 255.0F, a);
 		GpuBufferSlice haze = transform(fog.x, fog.y, fog.z, a);
+		float precipitation = PrecipitationFog.strength(SkyboxState.precipitationLevel, SkyboxConfig.precipitationFogStrength);
+		GpuBufferSlice precipitationSlice = precipitation > 0.01F
+			? transform(fog.x * 1.08F, fog.y * 1.08F, fog.z * 1.08F, precipitation) : null;
 		// morning mist: second haze pass lifts alpha where the first fades; thicker together with the terrain fog (FogMist)
 		float mist = Math.max(SkyPalette.dawnStrength(SkyboxState.sunAngle) * 0.35F, FogMist.current() * 0.30F) * a;
 		GpuBufferSlice mistSlice = mist > 0.01F ? transform(fog.x, fog.y, fog.z, mist) : null;
@@ -145,6 +176,10 @@ public final class HorizonHaze implements AutoCloseable {
 			if (mistSlice != null) {
 				pass.setUniform("DynamicTransforms", mistSlice);
 				pass.drawIndexed(BASE_QUADS * 4, 0, HAZE_QUADS * 6, 1);
+			}
+			if (precipitationSlice != null) {
+				pass.setUniform("DynamicTransforms", precipitationSlice);
+				pass.drawIndexed(WEATHER_BASE_VERTEX, 0, WEATHER_QUADS * 6, 1);
 			}
 			for (GpuBufferSlice flash : flashSlices) {
 				pass.setUniform("DynamicTransforms", flash);

@@ -44,6 +44,10 @@ public final class SkyboxConfig {
 	public static float morningFog = 0.6F;
 	/** Whether the fog also thickens after rain and then dries out (otherwise only at sunrise). */
 	public static boolean morningFogAfterRain = true;
+	/** Strength of the additional fog while rain or snow is falling, 0..1. */
+	public static float precipitationFogStrength = 0.8F;
+	/** Target distance in blocks where precipitation fog fully obscures terrain at 100% strength, 32..512. */
+	public static float precipitationFogDistance = 192.0F;
 	/** Master switch for meteor showers (more comets + shooting stars from one radiant on shower nights). */
 	public static boolean meteorShowerEnabled = true;
 	/** A shower night comes every N-th in-game day, 2..30. */
@@ -101,6 +105,8 @@ public final class SkyboxConfig {
 		fogTransition = 0.5F;
 		morningFog = 0.6F;
 		morningFogAfterRain = true;
+		precipitationFogStrength = 0.8F;
+		precipitationFogDistance = 192.0F;
 		meteorShowerEnabled = true;
 		meteorShowerEveryDays = 8;
 		meteorShowerIntensity = 0.5F;
@@ -157,6 +163,8 @@ public final class SkyboxConfig {
 		fogTransition = rangedNum(p, "fogTransition", fogTransition, 0.0F, 1.0F);
 		morningFog = rangedNum(p, "morningFog", morningFog, 0.0F, 1.0F);
 		morningFogAfterRain = bool(p, "morningFogAfterRain", morningFogAfterRain);
+		precipitationFogStrength = rangedNum(p, "precipitationFogStrength", precipitationFogStrength, 0.0F, 1.0F);
+		precipitationFogDistance = rangedNum(p, "precipitationFogDistance", precipitationFogDistance, 32.0F, 512.0F);
 		meteorShowerEnabled = bool(p, "meteorShowerEnabled", meteorShowerEnabled);
 		meteorShowerEveryDays = Math.round(rangedNum(p, "meteorShowerEveryDays", meteorShowerEveryDays, 2.0F, 30.0F));
 		meteorShowerIntensity = rangedNum(p, "meteorShowerIntensity", meteorShowerIntensity, 0.0F, 1.0F);
@@ -184,6 +192,8 @@ public final class SkyboxConfig {
 		p.setProperty("fogTransition", String.valueOf(fogTransition));
 		p.setProperty("morningFog", String.valueOf(morningFog));
 		p.setProperty("morningFogAfterRain", String.valueOf(morningFogAfterRain));
+		p.setProperty("precipitationFogStrength", String.valueOf(precipitationFogStrength));
+		p.setProperty("precipitationFogDistance", String.valueOf(precipitationFogDistance));
 		p.setProperty("meteorShowerEnabled", String.valueOf(meteorShowerEnabled));
 		p.setProperty("meteorShowerEveryDays", String.valueOf(meteorShowerEveryDays));
 		p.setProperty("meteorShowerIntensity", String.valueOf(meteorShowerIntensity));
@@ -254,6 +264,8 @@ public final class SkyboxConfig {
 		fogTransition = 0.3F;
 		morningFog = 0.35F;
 		morningFogAfterRain = false;
+		precipitationFogStrength = 0.35F;
+		precipitationFogDistance = 240.0F;
 		meteorShowerEnabled = false;
 		meteorShowerEveryDays = 12;
 		meteorShowerIntensity = 0.8F;
@@ -272,7 +284,8 @@ public final class SkyboxConfig {
 			&& !auroraEnabled && !auroraColdOnly && auroraBrightness == 0.4F && auroraSpeed == 1.5F
 			&& !auroraFlares && auroraFrequency == 0.75F
 			&& cloudOpacity == 0.72F && cloudThickness == 2.5F && fadeOutClouds && cloudSpeed == 1.75F && fogTransition == 0.3F
-			&& morningFog == 0.35F && !morningFogAfterRain && !meteorShowerEnabled && meteorShowerEveryDays == 12
+			&& morningFog == 0.35F && !morningFogAfterRain && precipitationFogStrength == 0.35F
+			&& precipitationFogDistance == 240.0F && !meteorShowerEnabled && meteorShowerEveryDays == 12
 			&& meteorShowerIntensity == 0.8F && !distantStormEnabled && distantStormFrequency == 0.25F
 			&& distantStormBrightness == 0.9F && stormClouds == 0.35F
 			&& globalCloudHeightOffset == -40.0F && !vanillaCloudLayerEnabled && vanillaCloudLayerOffset == 24.0F, "round trip");
@@ -280,7 +293,8 @@ public final class SkyboxConfig {
 		Files.writeString(f, "paletteStrength=9\nsunsetIntensity=abc\ncometPercent=-5\nauroraGridCellSize=0.2\nauroraHeight=999\n"
 			+ "auroraEnabled=maybe\nauroraBrightness=9\nauroraSpeed=0.01\nauroraFlares=\nauroraFrequency=7\n"
 			+ "cloudOpacity=-2\ncloudThickness=99\ncloudSpeed=9\nfogTransition=5\n"
-			+ "morningFog=7\nmorningFogAfterRain=perhaps\nmeteorShowerEnabled=\nmeteorShowerEveryDays=1\nmeteorShowerIntensity=-1\n"
+			+ "morningFog=7\nmorningFogAfterRain=perhaps\nprecipitationFogStrength=7\nprecipitationFogDistance=9999\n"
+			+ "meteorShowerEnabled=\nmeteorShowerEveryDays=1\nmeteorShowerIntensity=-1\n"
 			+ "distantStormEnabled=x\ndistantStormFrequency=abc\ndistantStormBrightness=9\nstormClouds=4\n"
 			+ "vanillaCloudLayerEnabled=nope\nvanillaCloudLayerOffset=999\nglobalCloudHeightOffset=-999\n");
 		load(f);
@@ -289,7 +303,8 @@ public final class SkyboxConfig {
 			&& auroraEnabled && auroraColdOnly && auroraBrightness == 1.0F && auroraSpeed == 0.25F
 			&& auroraFlares && auroraFrequency == 1.0F
 			&& cloudOpacity == 0.0F && cloudThickness == 3.0F && cloudSpeed == 3.0F && fogTransition == 1.0F
-			&& morningFog == 1.0F && morningFogAfterRain && meteorShowerEnabled && meteorShowerEveryDays == 2
+			&& morningFog == 1.0F && morningFogAfterRain && precipitationFogStrength == 1.0F
+			&& precipitationFogDistance == 512.0F && meteorShowerEnabled && meteorShowerEveryDays == 2
 			&& meteorShowerIntensity == 0.0F && distantStormEnabled && distantStormFrequency == 0.5F
 			&& distantStormBrightness == 1.0F && stormClouds == 1.0F
 			&& vanillaCloudLayerEnabled && vanillaCloudLayerOffset == 256.0F && globalCloudHeightOffset == -256.0F, "clamp + defaults");
@@ -300,7 +315,8 @@ public final class SkyboxConfig {
 			&& auroraHeight == 90.0F && auroraEnabled && auroraColdOnly && auroraBrightness == 1.0F
 			&& auroraSpeed == 1.0F && auroraFlares && auroraFrequency == 0.4F
 			&& cloudOpacity == 0.25F && cloudThickness == 3.0F && fadeOutClouds && cloudSpeed == 1.0F && fogTransition == 0.5F
-			&& morningFog == 0.6F && morningFogAfterRain && meteorShowerEnabled && meteorShowerEveryDays == 8
+			&& morningFog == 0.6F && morningFogAfterRain && precipitationFogStrength == 0.8F
+			&& precipitationFogDistance == 192.0F && meteorShowerEnabled && meteorShowerEveryDays == 8
 			&& meteorShowerIntensity == 0.5F && distantStormEnabled && distantStormFrequency == 0.5F
 			&& distantStormBrightness == 0.6F && stormClouds == 0.8F
 			&& vanillaCloudLayerEnabled && vanillaCloudLayerOffset == 0.0F && globalCloudHeightOffset == 0.0F, "missing file = defaults");

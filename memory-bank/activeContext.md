@@ -1,3 +1,10 @@
+# Patch 01 — rain & snow fog (2026-12-17)
+- Добавлен отдельный слой `PrecipitationFog`: активируется только в биоме с текущими осадками (`RAIN` или `SNOW`) и при sky light >= 8; в пещерах/закрытых помещениях не включается. Сила умножается на уровень осадков.
+- `AtmosphericFogEnvironmentMixin.setupFog TAIL` меняет только `environmentalStart/End`, плавно приближая полную видимость к `precipitationFogDistance` (32..512 блоков). Вызов идёт внутри сборки `FogData`, не в позднем `FogRenderer.setupFog` RETURN, поэтому сохраняется ранний путь передачи данных в рендер террейна.
+- `HorizonHaze`: добавлен отдельный купол на том же буфере, отдельный от обычной дымки. Его вершины имеют плавный градиент яркости (светлый горизонт -> тёмный верх) и alpha-falloff к зениту. Цвет основан на фактическом цвете тумана мира, так что меняется со временем и погодой.
+- Mod Menu / `skybox-overhaul.properties`: `precipitationFogStrength` (0..1, default 0.8) и `precipitationFogDistance` (32..512 blocks, default 192). Старые `fogTransition`, `morningFog`, `morningFogAfterRain` не заменены.
+- Проверка: добавлен self-check `PrecipitationFog.main`. Gradle-сборка и запуск игры не выполнялись; визуальное поведение и совместимость с Sodium проверяет пользователь.
+
 ## 26.1: версия 1.4.1, порт цветов неба/тумана из 26.3
 - Из 26.3 перенесено ТОЛЬКО цветовое/туманное (API 26.1 не тронут): закатная палитра по референсу `FFCD58 -> FF8A50 -> C9404D -> AA5A7F -> 694A7A -> 3F2C59`.
 - `SkyPalette`: массивы HORIZON / DAWN_HORIZON / ZENITH / DAWN_ZENITH + комментарий (логика выборки 26.1 осталась своя). `GlowLayers`: новые цвета слоёв. `rendertype_clouds.vsh`: `litColor/shadeColor/underColor` в ramp5.
