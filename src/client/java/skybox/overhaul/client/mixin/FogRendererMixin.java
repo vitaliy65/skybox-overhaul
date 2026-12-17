@@ -7,15 +7,19 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.fog.FogData;
 import net.minecraft.client.renderer.fog.FogRenderer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.material.FogType;
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
 import skybox.overhaul.client.SkyboxState;
 import skybox.overhaul.client.config.SkyboxConfig;
 import skybox.overhaul.client.sky.FogMist;
+import skybox.overhaul.client.sky.PrecipitationFog;
 
 @Mixin(FogRenderer.class)
 public class FogRendererMixin {
@@ -49,6 +53,28 @@ public class FogRendererMixin {
 			fade = Mth.lerp(mist, fade, Math.max(fade, end * MIST_FADE_SHARE));
 		}
 		return Math.min(fade, end);
+	}
+
+	// At this point FogRenderer has already applied the vanilla render-distance span.
+	// Override both geometry-fog channels before FogData is returned/copied by terrain renderers.
+	@Inject(method = "setupFog", at = @At(value = "FIELD",
+		target = "Lnet/minecraft/client/renderer/fog/FogData;renderDistanceEnd:F",
+		opcode = Opcodes.PUTFIELD, shift = At.Shift.AFTER), locals = LocalCapture.CAPTURE_FAILHARD)
+	private void skybox$useDepthFog(Camera camera, int renderDistanceInChunks, DeltaTracker deltaTracker,
+			float darkenWorldAmount, ClientLevel level, CallbackInfoReturnable<FogData> cir,
+			float partialTickTime, float renderDistanceInBlocks, FogType fogType, Entity entity,
+			FogData fog, float renderDistanceFogSpan) {
+		if (!SkyboxState.isOverworld(level) || camera.getFluidInCamera() != FogType.NONE) return;
+		SkyboxState.updatePrecipitation(level, camera, partialTickTime);
+		float strength = PrecipitationFog.strength(
+			SkyboxState.precipitationLevel, SkyboxConfig.precipitationFogStrength);
+		if (strength <= 0.001F) return;
+
+		// The screen-space depth pass replaces vanilla distance fog only while exposed precipitation is active.
+		fog.environmentalStart = 0.0F;
+		fog.environmentalEnd = 1_000_000.0F;
+		fog.renderDistanceStart = 0.0F;
+		fog.renderDistanceEnd = 1_000_000.0F;
 	}
 
 	// Grab the exact fog colour terrain fades into, so the sky haze matches it perfectly.

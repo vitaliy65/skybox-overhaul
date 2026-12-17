@@ -1,19 +1,15 @@
 package skybox.overhaul.client.mixin;
 
 import net.minecraft.client.Camera;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.fog.FogData;
 import net.minecraft.client.renderer.fog.environment.AtmosphericFogEnvironment;
-import net.minecraft.util.Mth;
 import net.minecraft.world.attribute.EnvironmentAttributes;
 import org.joml.Vector3fc;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import skybox.overhaul.client.SkyboxState;
 import skybox.overhaul.client.config.SkyboxConfig;
@@ -49,21 +45,4 @@ public class AtmosphericFogEnvironmentMixin {
 		cir.setReturnValue(fogColor);
 	}
 
-	// Weather fog is applied to FogData before FogRenderer uploads it (also visible to Sodium's terrain path).
-	// Keep vanilla's environmental fog as the baseline, then pull its start/end toward the configured distance.
-	@Inject(method = "setupFog", at = @At("TAIL"))
-	private void skybox$precipitationFog(FogData fog, Camera camera, ClientLevel level, float renderDistance,
-			DeltaTracker deltaTracker, CallbackInfo ci) {
-		if (!SkyboxState.isOverworld(level)) return;
-		float partialTicks = deltaTracker.getGameTimeDeltaPartialTick(false);
-		SkyboxState.updatePrecipitation(level, camera, partialTicks);
-		float strength = PrecipitationFog.strength(SkyboxState.precipitationLevel,
-			SkyboxConfig.precipitationFogStrength);
-		if (strength <= 0.001F) return;
-
-		float end = Math.max(16.0F, Math.min(renderDistance, SkyboxConfig.precipitationFogDistance));
-		float start = end * 0.48F;
-		fog.environmentalStart = Mth.lerp(strength, fog.environmentalStart, start);
-		fog.environmentalEnd = Mth.lerp(strength, fog.environmentalEnd, end);
-	}
 }

@@ -8,6 +8,8 @@
 		"FogRendererMixin",
 		"CloudRendererMixin",
 		"ClientLevelAccessor",
+		"PostChainAccessor",
+		"PostPassAccessor",
 		"LevelRendererMixin"
 	],
 	"injectors": {

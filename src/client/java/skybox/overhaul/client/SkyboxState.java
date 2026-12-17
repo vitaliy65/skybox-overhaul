@@ -14,13 +14,13 @@ import skybox.overhaul.client.sky.PrecipitationFog;
 public final class SkyboxState {
 	public static final Vector4f FOG = new Vector4f();
 	private static final PrecipitationFog.Transition PRECIPITATION_TRANSITION = new PrecipitationFog.Transition();
-	/** Clear-weather sky layers fade with precipitation; the separate weather dome uses precipitationLevel. */
+	/** Clear-weather sky layers fade with precipitation; the depth-based weather pass uses precipitationLevel. */
 	public static float rainBrightness = 1.0F;
 	/** Vanilla sun angle in radians (0 = noon), for the twilight glow. */
 	public static float sunAngle;
 	/** Actual weather strength: 0 = clear, 1 = full rain. */
 	public static float rainLevel;
-	/** Rain/snow strength after the smooth exposed-biome transition. */
+	/** Rain/snow strength after the smooth exposed-biome transition; drives the depth fog pass. */
 	public static float precipitationLevel;
 	/** 0 = rain palette, 1 = snow palette; smoothly interpolated across biome borders. */
 	public static float snowBlend;
