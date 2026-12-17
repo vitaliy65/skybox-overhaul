@@ -1,3 +1,17 @@
+# Patch 03 — плавный переход дождь <-> снег (2026-12-17)
+- Устранено мгновенное переключение `snowing` и `precipitationLevel` на границе биомов. `SkyboxState.updatePrecipitation()` использует общий `PrecipitationFog.Transition` на render thread; два канала плавно меняются отдельно: видимость осадочного слоя и snow blend.
+- Время перехода — 50 игровых тиков (2.5 с), smoothstep с easing in/out. Новая цель стартует от текущего значения, поэтому реверс перехода не делает скачок. Субтиковый шум `partialTicks` между fog/sky hooks зажимается, а не вызывает reset.
+- `AtmosphericFogEnvironmentMixin.getBaseColor` использует непрерывный `snowBlend` при тонировании настоящего terrain `FogData`; `setupFog TAIL` использует ту же сглаженную интенсивность для `environmentalStart/End`. `SkyRendererMixin.extractRenderState` синхронизирует shared state.
+- `HorizonHaze` теперь рисует оба prebuilt купола с кроссфейдом rain/snow. Поправка alpha-композиции удерживает суммарную непрозрачность у горизонта во время смешения; sky dome и terrain fog не переключаются резко. При выходе в сухой биом/под укрытие интенсивность и дистанция плавно затухают.
+- Проверка: `javac -Xlint:all` + `java -ea PrecipitationFog` проходят (палитры, rain/snow midpoint/reverse, fade in/out, сохранение общей opacity). Gradle/Minecraft/Sodium и визуальный результат не проверялись.
+
+# Patch 02 — differentiated rain/snow fog colours (2026-12-17)
+- Исправлен источник цвета: `AtmosphericFogEnvironmentMixin.getBaseColor RETURN` теперь после `SkyPalette.fog()` подмешивает отдельный осадочный цвет прямо в `FogData`-цвет. Это цвет, который Terrain FogRenderer сохраняет в `SkyboxState.FOG`; купол `HorizonHaze` берёт тот же итоговый цвет, поэтому дальний террейн и горизонт больше не остаются ванильно-серыми при осадках.
+- Палитры: снег — горизонт/terrain `#B8CADD`, верх `#8298B5`; дождь — `#A0A39D` -> `#5F6562`. Ослабление по каждому RGB-каналу сохраняет слегка голубой снежный и нейтрально-серый дождевой оттенок, а не превращает градиент в обычную серую яркость.
+- `SkyRendererMixin` запоминает `Biome.Precipitation.SNOW` в `SkyboxState.snowing`; `HorizonHaze` содержит два заранее собранных купола и рисует нужный. Состояние сбрасывается вне Overworld/без skybox. Верхний fade расширен до 70° для более мягкого ухода.
+- Сохранены настройки Patch 01 (`precipitationFogStrength`, `precipitationFogDistance`) и прежние `fogTransition`/`morningFog`. Новый цветной слой проходит те же проверки биома/sky light >= 8; жидкости не перекрашиваются.
+- Проверка: `javac` + `java -ea PrecipitationFog` проходят. Gradle-сборка и запуск игры не выполнялись; визуальный результат проверяет пользователь.
+
 # Patch 01 — rain & snow fog (2026-12-17)
 - Добавлен отдельный слой `PrecipitationFog`: активируется только в биоме с текущими осадками (`RAIN` или `SNOW`) и при sky light >= 8; в пещерах/закрытых помещениях не включается. Сила умножается на уровень осадков.
 - `AtmosphericFogEnvironmentMixin.setupFog TAIL` меняет только `environmentalStart/End`, плавно приближая полную видимость к `precipitationFogDistance` (32..512 блоков). Вызов идёт внутри сборки `FogData`, не в позднем `FogRenderer.setupFog` RETURN, поэтому сохраняется ранний путь передачи данных в рендер террейна.

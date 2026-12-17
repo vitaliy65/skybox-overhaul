@@ -1,3 +1,13 @@
+## 26.1: Patch 03 — smooth precipitation-biome transition (2026-12-17)
+- Общий render-thread transition на 50 game ticks/2.5 s сглаживает смену snow palette, precipitation visibility и fog-distance strength; учитывает реверс перехода и сухие/закрытые области.
+- Terrain fog, `FogData.environmentalStart/End` и sky dome используют один и тот же interpolated state. Rain/snow domes одновременно crossfade'ятся с компенсацией alpha у горизонта.
+- `PrecipitationFog` self-check пройден через `javac -Xlint:all` и `java -ea`. Полная Gradle-сборка/запуск игры не выполнены; тестировать в Minecraft пользователю.
+
+## 26.1: Patch 02 — rain/snow fog palettes (2026-12-17)
+- Мировой цвет `FogData` теперь тонируется после `SkyPalette` в `AtmosphericFogEnvironmentMixin.getBaseColor`: снежный холодный сине-серый `#B8CADD -> #8298B5`, дождевой нейтральный серый `#A0A39D -> #5F6562`.
+- `HorizonHaze` использует два отдельных prebuilt купола с разной per-channel вертикальной кривой; цвет униформы совпадает с captured `SkyboxState.FOG`, поэтому окрашиваются небо и дальний террейн.
+- Сохранены дальность/сила Patch 01. Self-check `PrecipitationFog` проходит; Gradle и игра не запускались.
+
 ## 26.1: Patch 01 — rain & snow fog (2026-12-17)
 - Осадочный туман добавлен отдельным overlay-патчем поверх базовой версии: настраиваемая сила и дальность, локальные `RAIN/SNOW` условия + sky light >= 8 (открытое небо), плавный градиент яркости и alpha по высоте.
 - Self-check новой чистой Java-кривой включён в `PrecipitationFog.main`. Игра/Gradle не запускались; пользователь проводит тестирование.

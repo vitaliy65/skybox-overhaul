@@ -8,9 +8,6 @@ import net.minecraft.client.renderer.SkyRenderer;
 import net.minecraft.client.renderer.state.level.SkyRenderState;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.resources.model.sprite.AtlasManager;
-import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.LightLayer;
-import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.dimension.DimensionType.Skybox;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -20,7 +17,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import skybox.overhaul.client.cloud.CloudLighting;
 import skybox.overhaul.client.config.SkyboxConfig;
 import skybox.overhaul.client.sky.NightSky;
-import skybox.overhaul.client.sky.PrecipitationFog;
 import skybox.overhaul.client.SkyboxState;
 import skybox.overhaul.client.sky.BiomeGroups;
 import skybox.overhaul.client.sky.BiomeSky;
@@ -82,17 +78,12 @@ public class SkyRendererMixin {
 	private void skybox$zenith(ClientLevel level, float partialTicks, Camera camera, SkyRenderState state, CallbackInfo ci) {
 		if (!SkyboxState.isOverworld(level)) { // Nether / End / custom dimension: vanilla sky colour, nothing of ours
 			SkyboxState.lightningFlash = 0.0F;
-			SkyboxState.precipitationLevel = 0.0F;
+			SkyboxState.clearPrecipitation();
 			SkyboxState.skyboxActive = false;
 			FogMist.clear();
 			return;
 		}
-		SkyboxState.rainLevel = level.getRainLevel(partialTicks);
-		BlockPos cameraPos = camera.blockPosition();
-		boolean precipitationBiome = level.getBiome(cameraPos).value()
-			.getPrecipitationAt(cameraPos, level.getSeaLevel()) != Biome.Precipitation.NONE;
-		SkyboxState.precipitationLevel = PrecipitationFog.isActive(precipitationBiome,
-			level.getBrightness(LightLayer.SKY, cameraPos)) ? SkyboxState.rainLevel : 0.0F;
+		SkyboxState.updatePrecipitation(level, camera, partialTicks);
 		SkyboxState.thunderLevel = level.getThunderLevel(partialTicks);
 		SkyboxState.gameTime = level.getGameTime();
 		SkyboxState.skyboxActive = state.skybox != Skybox.NONE && state.skybox != Skybox.END;
@@ -104,7 +95,7 @@ public class SkyRendererMixin {
 			BiomeSky.update(BiomeGroups.of(level.getBiome(mc.player.blockPosition())));
 		}
 		if (state.skybox == Skybox.NONE || state.skybox == Skybox.END) {
-			SkyboxState.precipitationLevel = 0.0F;
+			SkyboxState.clearPrecipitation();
 			FogMist.clear();
 			return;
 		}

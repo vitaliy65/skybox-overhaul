@@ -28,8 +28,8 @@ import skybox.overhaul.client.config.SkyboxConfig;
  *  1. base: zenith colour, opaque up to 55 degrees, eased out toward the zenith (where vanilla is already zenith colour);
  *  2. haze: terrain fog colour, opaque at/below the horizon, decaying like real atmospheric haze
  *     (exp(-(elev/9deg)^1.4): ~65% at 5deg, ~30% at 10deg, ~5% at 20deg).
- *  3. precipitation: a rain/snow-only soft dome with a brighter horizon and darker zenith.
- * Colours come from vanilla values (already time-of-day palettes), so the gradient follows the sky.
+ *  3. precipitation: separate snow/rain domes with distinct vertical colour curves, tied to the terrain fog colour.
+ * The weather palette is applied to FogData as well, so distant terrain and the horizon share the same tint.
  * Same buffer, fourth mesh: the glow of a far, silent thunderstorm. A flat patch of light low on the horizon (soft in
  * height and in width, baked once around azimuth 0) that is turned to a random side and flashed while it rains.
  * It is drawn right here, in the sky pass, so clouds and terrain stay in front of it.
@@ -47,9 +47,10 @@ public final class HorizonHaze implements AutoCloseable {
 	private static final int FLASH_COLUMNS = 36;
 	private static final float[] FLASH_DEG = {-8, 0, 1.5F, 3, 5, 7, 9.5F, 12, 15, 19, 24, 30};
 	private static final int FLASH_QUADS = FLASH_COLUMNS * (FLASH_DEG.length - 1);
-	private static final int WEATHER_BASE_VERTEX = (BASE_QUADS + HAZE_QUADS) * 4;
-	private static final int FLASH_BASE_VERTEX = (BASE_QUADS + HAZE_QUADS + WEATHER_QUADS) * 4;
-	private static final int ALL_QUADS = BASE_QUADS + HAZE_QUADS + WEATHER_QUADS + FLASH_QUADS;
+	private static final int SNOW_WEATHER_BASE_VERTEX = (BASE_QUADS + HAZE_QUADS) * 4;
+	private static final int RAIN_WEATHER_BASE_VERTEX = (BASE_QUADS + HAZE_QUADS + WEATHER_QUADS) * 4;
+	private static final int FLASH_BASE_VERTEX = (BASE_QUADS + HAZE_QUADS + WEATHER_QUADS * 2) * 4;
+	private static final int ALL_QUADS = BASE_QUADS + HAZE_QUADS + WEATHER_QUADS * 2 + FLASH_QUADS;
 	/** Pale blue-white lightning colour. */
 	private static final float[] FLASH_RGB = {0.80F, 0.85F, 1.0F};
 	private static final float FLASH_MAX_ALPHA = 0.75F;
@@ -64,7 +65,8 @@ public final class HorizonHaze implements AutoCloseable {
 				return 1.0 - t * t * (3.0 - 2.0 * t);
 			});
 			dome(b, HAZE_DEG, e -> e <= 0.0 ? 1.0 : Math.exp(-Math.pow(e / 9.0, 1.4))); // tune: 9.0 = haze height, 1.4 = softness
-			precipitationDome(b);
+			precipitationDome(b, true);
+			precipitationDome(b, false);
 			flashPatch(b);
 			try (MeshData mesh = b.buildOrThrow()) {
 				buffer = RenderSystem.getDevice().createBuffer(() -> "Horizon haze", 32, mesh.vertexBuffer());
@@ -86,25 +88,25 @@ public final class HorizonHaze implements AutoCloseable {
 	}
 
 	/** Separate rain/snow overlay: per-vertex luminance and alpha make the horizon lighter than the zenith. */
-	private static void precipitationDome(BufferBuilder b) {
+	private static void precipitationDome(BufferBuilder b, boolean snow) {
 		for (int j = 0; j < SEGMENTS; j++) {
 			double a0 = Math.PI * 2.0 * j / SEGMENTS;
 			double a1 = Math.PI * 2.0 * (j + 1) / SEGMENTS;
 			for (int i = 0; i < WEATHER_DEG.length - 1; i++) {
-				precipitationVertex(b, WEATHER_DEG[i], a0);
-				precipitationVertex(b, WEATHER_DEG[i], a1);
-				precipitationVertex(b, WEATHER_DEG[i + 1], a1);
-				precipitationVertex(b, WEATHER_DEG[i + 1], a0);
+				precipitationVertex(b, WEATHER_DEG[i], a0, snow);
+				precipitationVertex(b, WEATHER_DEG[i], a1, snow);
+				precipitationVertex(b, WEATHER_DEG[i + 1], a1, snow);
+				precipitationVertex(b, WEATHER_DEG[i + 1], a0, snow);
 			}
 		}
 	}
 
-	private static void precipitationVertex(BufferBuilder b, float elevDeg, double azimuth) {
+	private static void precipitationVertex(BufferBuilder b, float elevDeg, double azimuth, boolean snow) {
 		double e = Math.toRadians(elevDeg);
 		double c = R * Math.cos(e);
-		int shade = Math.round(PrecipitationFog.shade(elevDeg) * 255.0F);
+		int shade = PrecipitationFog.shadeColor(elevDeg, snow);
 		int alpha = Math.round(PrecipitationFog.opacity(elevDeg) * 255.0F);
-		int color = (alpha << 24) | (shade << 16) | (shade << 8) | shade;
+		int color = (alpha << 24) | shade;
 		b.addVertex((float) (c * Math.cos(azimuth)), (float) (R * Math.sin(e)), (float) (c * Math.sin(azimuth))).setColor(color);
 	}
 
@@ -152,8 +154,13 @@ public final class HorizonHaze implements AutoCloseable {
 		GpuBufferSlice base = transform(((skyColor >> 16) & 0xFF) / 255.0F, ((skyColor >> 8) & 0xFF) / 255.0F, (skyColor & 0xFF) / 255.0F, a);
 		GpuBufferSlice haze = transform(fog.x, fog.y, fog.z, a);
 		float precipitation = PrecipitationFog.strength(SkyboxState.precipitationLevel, SkyboxConfig.precipitationFogStrength);
-		GpuBufferSlice precipitationSlice = precipitation > 0.01F
-			? transform(fog.x * 1.08F, fog.y * 1.08F, fog.z * 1.08F, precipitation) : null;
+		float snowBlend = SkyboxState.snowBlend;
+		float rainLayer = PrecipitationFog.rainLayerStrength(precipitation, snowBlend);
+		float snowLayer = PrecipitationFog.snowLayerStrength(precipitation, snowBlend);
+		GpuBufferSlice rainPrecipitationSlice = rainLayer > 0.01F
+			? transform(fog.x, fog.y, fog.z, rainLayer) : null;
+		GpuBufferSlice snowPrecipitationSlice = snowLayer > 0.01F
+			? transform(fog.x, fog.y, fog.z, snowLayer) : null;
 		// morning mist: second haze pass lifts alpha where the first fades; thicker together with the terrain fog (FogMist)
 		float mist = Math.max(SkyPalette.dawnStrength(SkyboxState.sunAngle) * 0.35F, FogMist.current() * 0.30F) * a;
 		GpuBufferSlice mistSlice = mist > 0.01F ? transform(fog.x, fog.y, fog.z, mist) : null;
@@ -177,9 +184,13 @@ public final class HorizonHaze implements AutoCloseable {
 				pass.setUniform("DynamicTransforms", mistSlice);
 				pass.drawIndexed(BASE_QUADS * 4, 0, HAZE_QUADS * 6, 1);
 			}
-			if (precipitationSlice != null) {
-				pass.setUniform("DynamicTransforms", precipitationSlice);
-				pass.drawIndexed(WEATHER_BASE_VERTEX, 0, WEATHER_QUADS * 6, 1);
+			if (rainPrecipitationSlice != null) {
+				pass.setUniform("DynamicTransforms", rainPrecipitationSlice);
+				pass.drawIndexed(RAIN_WEATHER_BASE_VERTEX, 0, WEATHER_QUADS * 6, 1);
+			}
+			if (snowPrecipitationSlice != null) {
+				pass.setUniform("DynamicTransforms", snowPrecipitationSlice);
+				pass.drawIndexed(SNOW_WEATHER_BASE_VERTEX, 0, WEATHER_QUADS * 6, 1);
 			}
 			for (GpuBufferSlice flash : flashSlices) {
 				pass.setUniform("DynamicTransforms", flash);
